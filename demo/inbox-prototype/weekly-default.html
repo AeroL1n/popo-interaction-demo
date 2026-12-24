@@ -360,6 +360,158 @@ body.embed-mode .card::-webkit-scrollbar { width: 0; height: 0; }
 }
 .message-card:not(.message-card--notice):hover { box-shadow: inset 0 0 0 1px #EAEBE9; }
 .message-card--notice:hover { box-shadow: none; }
+/* 380px 档：打气消息固定为三行——用户、动作/作品、补充信息与时间。 */
+@media (max-width: 380px) {
+  html,
+  body,
+  body.embed-mode,
+  body.embed-mode .card,
+  body.embed-mode .card.message-mode,
+  .message-view,
+  .message-filters,
+  .message-card {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  html,
+  body,
+  body.embed-mode,
+  body.embed-mode .card { overflow-x: hidden; }
+
+  .message-card { padding-inline: 12px; }
+  .message-main,
+  .message-heading,
+  .message-title,
+  .message-title--boost strong,
+  .message-work-name { min-width: 0; max-width: 100%; }
+
+  .message-card--compact {
+    height: auto;
+    min-height: 92px;
+  }
+
+  .message-card--compact .message-main {
+    display: grid;
+    grid-template-rows: auto auto minmax(20px, auto);
+    align-content: start;
+  }
+
+  .message-card--compact .message-heading {
+    display: contents;
+  }
+
+  .message-card--compact .message-title--boost {
+    display: contents;
+  }
+
+  .message-card--compact .message-user {
+    grid-row: 1;
+    display: block;
+    min-height: 20px;
+  }
+
+  .message-card--compact .message-title--boost strong {
+    grid-row: 2;
+    display: flex;
+    flex-wrap: wrap;
+    line-height: 20px;
+    white-space: normal;
+  }
+
+  .message-card--compact .message-work-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .message-card--compact .message-copy {
+    grid-row: 3;
+    margin-top: 4px;
+    padding-right: 48px;
+    overflow: visible;
+    line-height: 20px;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .message-card--compact .message-time {
+    position: absolute;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    margin: 0;
+  }
+
+  /* 没有补充文案时仍保留第三行，让时间与同类卡片保持相同基线。 */
+  .message-card--compact .message-heading:last-child::after {
+    content: "";
+    grid-row: 3;
+    display: block;
+    min-height: 20px;
+  }
+
+  /* 没有累计打气数时压成单行：用户 + 作品信息 + 8px + 时间。 */
+  .message-card--compact.message-card--single-line {
+    min-height: 60px;
+  }
+
+  .message-card--compact.message-card--single-line .message-main {
+    display: block;
+    align-self: center;
+  }
+
+  .message-card--compact.message-card--single-line .message-heading {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .message-card--compact.message-card--single-line .message-title--boost {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .message-card--compact.message-card--single-line .message-user {
+    display: inline;
+    min-height: 0;
+    flex: none;
+  }
+
+  .message-card--compact.message-card--single-line .message-title--boost strong {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    line-height: 20px;
+    white-space: nowrap;
+  }
+
+  .message-card--compact.message-card--single-line .message-work-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .message-card--compact.message-card--single-line .message-time {
+    position: static;
+    margin-left: 0;
+    flex: none;
+  }
+
+  .message-card--compact.message-card--single-line .message-heading::after {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .message-filters.is-ready::before, .message-filter, .message-card { transition: none; }
   .message-filter:hover, .message-card:hover { transform: none; }
@@ -406,7 +558,7 @@ body.embed-mode .card::-webkit-scrollbar { width: 0; height: 0; }
         <span class="message-avatar-stack"><img class="message-avatar" src="../assets/avatars/mia.jpg" alt="mia" /><img class="message-avatar-badge" src="./restore-assets/comment-badge.svg" alt="评论" /></span>
         <div class="message-main"><div class="message-heading"><span class="message-title"><span class="message-user">mia</span><strong>评论了你的《小红书舆情监控》</strong></span></div><blockquote class="message-quote">地图与趋势图的联动很自然，信息密度刚刚好。</blockquote><button class="message-action" type="button" data-message-action="comment" data-work-id="7188">去评论</button><span class="message-time">14:26</span></div>
       </article>
-      <article class="message-card message-card--compact" data-message-type="boost" data-message-time="2026-09-12T16:51:00" role="listitem">
+      <article class="message-card message-card--compact message-card--single-line" data-message-type="boost" data-message-time="2026-09-12T16:51:00" role="listitem">
         <span class="message-avatar-stack"><img class="message-avatar" src="../assets/avatars/nolan.jpg" alt="nolan" /><img class="message-avatar-badge" src="./restore-assets/boost-badge.svg" alt="打气" /></span>
         <div class="message-main"><div class="message-heading"><span class="message-title message-title--boost"><span class="message-user">nolan</span><strong><span class="message-boost-prefix">给你的《</span><span class="message-work-name">反馈分析综合报告</span><span class="message-boost-suffix">》打了气</span></strong></span><span class="message-time">16:51</span></div></div>
       </article>
