@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#ffffff" />
     <title>popo</title>
     <link rel="icon" type="image/svg+xml" sizes="any" href="./assets/home/popo-avatar.svg?v=1" />
-    <link rel="stylesheet" href="./styles.css?v=20260912cy" />
+    <link rel="stylesheet" href="./styles.css?v=20261221a" />
     <link rel="stylesheet" href="./toolbar-final.css?v=20260809aa" />
     <script>
       document.addEventListener('pointerover', function (event) {
@@ -82,7 +82,7 @@
               </button>
               <span class="avatar-mailbox-hover-bridge" aria-hidden="true"></span>
               <div class="avatar-mailbox-popover" aria-label="消息通知">
-                <iframe src="./inbox-prototype/weekly-default.html?embed=1&amp;v=20260912bj" title="消息通知" loading="eager"></iframe>
+                <iframe src="./inbox-prototype/weekly-default.html?embed=1&amp;v=20261016e" title="消息通知" loading="eager"></iframe>
               </div>
               <div class="topbar-avatar-guide" data-avatar-guide role="status" hidden>
                 <img class="topbar-avatar-guide__bubble" src="./assets/home/avatar-guide/personal-profile-guide.svg" alt="前往个人中心去查看作品、发布作品吧" />
@@ -216,13 +216,39 @@
         </button>
         <div class="plaza-stage">
           <img class="plaza-platform" src="./assets/plaza/platform@4x.png" alt="" aria-hidden="true" />
-          <img class="plaza-feature plaza-feature-wish" src="./assets/plaza/wishing-pool.svg" alt="许愿池：许下想法，共建未来" />
-          <img class="plaza-feature plaza-feature-new" src="./assets/plaza/new-arrivals.svg" alt="冒泡上新：发现最新功能，抢先体验" />
-          <img class="plaza-feature plaza-feature-qa" src="./assets/plaza/q-and-a.svg" alt="有问必答：提问与解答，互帮互助" />
-          <img class="plaza-feature plaza-feature-group" src="./assets/plaza/group-guide.svg" alt="进群冒泡，群号 13001998" />
-          <button class="plaza-hotspot plaza-hotspot-wish" type="button" data-plaza-action="wish" aria-label="进入许愿池"></button>
-          <button class="plaza-hotspot plaza-hotspot-new" type="button" data-plaza-action="new" aria-label="进入冒泡上新"></button>
-          <button class="plaza-hotspot plaza-hotspot-qa" type="button" data-plaza-action="qa" aria-label="进入有问必答"></button>
+          <button class="plaza-entry plaza-entry-wish" type="button" data-plaza-action="wish" aria-label="进入许愿池">
+            <img class="plaza-entry-part plaza-entry-base" src="./assets/plaza/wishing-pool-ip@4x.png" alt="" aria-hidden="true" />
+            <span class="plaza-entry-part plaza-entry-sign" aria-hidden="true">
+              <img src="./assets/plaza/wishing-pool-sign.svg" alt="" />
+              <span class="plaza-sign-copy plaza-sign-copy-wish"><strong>许愿池</strong><span>许下想法</span><span>共建未来</span></span>
+              <span class="plaza-sign-arrow plaza-sign-arrow-wish"><img class="plaza-arrow-ring" src="./assets/plaza/arrow-ring.svg" alt="" /><img class="plaza-arrow-pointer" src="./assets/plaza/arrow-pointer.svg" alt="" /></span>
+            </span>
+          </button>
+          <button class="plaza-entry plaza-entry-qa" type="button" data-plaza-action="qa" aria-label="进入有问必答">
+            <img class="plaza-entry-part plaza-entry-shadow" src="./assets/plaza/q-and-a-shadow.svg" alt="" aria-hidden="true" />
+            <img class="plaza-entry-part plaza-entry-base" src="./assets/plaza/q-and-a-base.svg" alt="" aria-hidden="true" />
+            <img class="plaza-entry-part plaza-entry-ip" src="./assets/plaza/q-and-a-ip.svg" alt="" aria-hidden="true" />
+            <span class="plaza-entry-part plaza-entry-sign" aria-hidden="true">
+              <img src="./assets/plaza/q-and-a-sign.svg" alt="" />
+              <span class="plaza-sign-copy plaza-sign-copy-qa"><strong>有问必答</strong><span>提问与解答</span><span>互帮互助</span></span>
+              <span class="plaza-sign-arrow plaza-sign-arrow-qa"><img class="plaza-arrow-ring" src="./assets/plaza/arrow-ring.svg" alt="" /><img class="plaza-arrow-pointer" src="./assets/plaza/arrow-pointer.svg" alt="" /></span>
+            </span>
+          </button>
+          <button class="plaza-entry plaza-entry-new" type="button" data-plaza-action="new" aria-label="进入冒泡上新">
+            <img class="plaza-entry-part plaza-entry-shadow" src="./assets/plaza/new-arrivals-shadow.svg" alt="" aria-hidden="true" />
+            <img class="plaza-entry-part plaza-entry-base" src="./assets/plaza/new-arrivals-base.svg" alt="" aria-hidden="true" />
+            <img class="plaza-entry-part plaza-entry-ip" src="./assets/plaza/new-arrivals-ip.svg" alt="" aria-hidden="true" />
+            <span class="plaza-entry-part plaza-entry-sign" aria-hidden="true">
+              <img src="./assets/plaza/new-arrivals-sign.svg" alt="" />
+              <span class="plaza-sign-copy plaza-sign-copy-new"><strong>冒泡上新</strong><span>发现最新功能</span><span>抢先体验</span></span>
+              <span class="plaza-sign-arrow plaza-sign-arrow-new"><img class="plaza-arrow-ring" src="./assets/plaza/arrow-ring.svg" alt="" /><img class="plaza-arrow-pointer" src="./assets/plaza/arrow-pointer.svg" alt="" /></span>
+            </span>
+          </button>
+          <img class="plaza-feature plaza-feature-group-shadow" src="./assets/plaza/group-guide-shadow.svg" alt="" aria-hidden="true" />
+          <img class="plaza-feature plaza-feature-group" src="./assets/plaza/group-guide-blank.svg" alt="" aria-hidden="true" />
+          <span class="plaza-group-copy plaza-group-copy-title" aria-hidden="true">进群冒泡</span>
+          <span class="plaza-group-copy plaza-group-copy-number" aria-hidden="true">13001998</span>
+          <span class="plaza-group-arrow" aria-hidden="true"><img class="plaza-arrow-ring" src="./assets/plaza/arrow-ring.svg" alt="" /><img class="plaza-arrow-pointer" src="./assets/plaza/arrow-pointer.svg" alt="" /></span>
           <button class="plaza-hotspot plaza-hotspot-group" type="button" data-plaza-action="group" aria-label="进群冒泡，群号 13001998"></button>
         </div>
       </section>
@@ -230,6 +256,6 @@
 
     <div class="home-action-tooltip" id="homeActionTooltip" role="tooltip" data-side="top" aria-hidden="true"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="./app.js?v=20260912cy"></script>
+    <script src="./app.js?v=20261112f5"></script>
   </body>
 </html>

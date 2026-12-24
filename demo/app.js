@@ -10,10 +10,10 @@ const categories = [
 ];
 
 const works = [
-  { id: '7188', title: '小红书舆情监控·百度地图', owner: 'nova', likes: 0, category: 'report' },
-  { id: '2453', title: '反馈分析综合报告-问题', owner: 'arjun', likes: 0, category: 'report' },
-  { id: '8611', title: '合规链路监控报告 - 8775', owner: 'matteo', likes: 0, category: 'team' },
-  { id: '8495', title: '百度教育 · 开学加油季', owner: 'arc', likes: 2, category: 'inspiration' },
+  { id: '7188', title: '小红书舆情监控·百度地图', owner: 'nova', likes: 0, category: 'report', tag: 'practice' },
+  { id: '2453', title: '反馈分析综合报告-问题', owner: 'arjun', likes: 0, category: 'report', tag: 'official' },
+  { id: '8611', title: '合规链路监控报告 - 8775', owner: 'matteo', likes: 0, category: 'team', tag: 'hot' },
+  { id: '8495', title: '百度教育 · 开学加油季', owner: 'arc', likes: 2, category: 'inspiration', tag: 'ranking' },
   { id: '8700', title: '监控报警配置统计看板', owner: 'evelyn', likes: 0, category: 'tool' },
   { id: '8879', title: '爱奇艺高优_2026_01_15标注报告', owner: 'ben', likes: 0, category: 'report' },
   { id: '261', title: '内容数据报告', owner: 'sebastian', likes: 0, category: 'template' },
@@ -259,6 +259,19 @@ function renderTabs() {
     .join('');
 }
 
+const TAG_ASSETS = {
+  practice: { src: './assets/home/tag-practice.svg?v=20261110aa', label: '实践范例' },
+  official: { src: './assets/home/tag-official.svg?v=20261110ah', label: '官方精选' },
+  hot: { src: './assets/home/tag-hot-topic.svg?v=20261110aa', label: '热门话题' },
+  ranking: { src: './assets/home/tag-weekly-ranking.svg?v=20261110ac', label: '本周热榜' },
+};
+
+function tagMarkup(work) {
+  const tag = TAG_ASSETS[work.tag];
+  if (!tag) return '';
+  return `<img class="work-tag" src="${tag.src}" alt="${tag.label}" />`;
+}
+
 function renderCard(work) {
   const likeState = state.liked.get(work.id);
   const liked = likeState?.liked ?? false;
@@ -271,6 +284,7 @@ function renderCard(work) {
         <button class="work-link" type="button" data-open-work="${work.id}" aria-label="${work.title}">
           <div class="cover-frame" style="aspect-ratio:${stableAspect(work)}">
             <img src="${demoCoverSrc(work)}" alt="${work.title}" loading="lazy" />
+            ${tagMarkup(work)}
           </div>
           <p class="work-title">${work.title}</p>
         </button>
@@ -567,7 +581,6 @@ document.addEventListener('pointerout', (event) => {
 
 window.addEventListener('scroll', hideHomeActionTooltip, { passive: true });
 window.addEventListener('resize', hideHomeActionTooltip);
-window.addEventListener('resize', syncProfileSettingsScrollIndicator);
 
 const masonryResizeObserver = new ResizeObserver(([entry]) => {
   const nextWidth = entry.contentRect.width;
@@ -873,6 +886,7 @@ const DEMO_PERMISSION_DIRECTORY = [...DEMO_PERMISSION_USERS, ...DEMO_PERMISSION_
 const demoWorks = works.map((work, index) => ({
   ...work,
   coverId: work.id,
+  summary: work.summary ?? '',
   visibility: demoVisibility[index % demoVisibility.length],
   tags: [...demoTagSets[index % demoTagSets.length]],
   shareCount: (index * 3 + 2) % 11,
@@ -881,6 +895,9 @@ const demoWorks = works.map((work, index) => ({
   slug: `popo-demo-${work.id}`,
   grants: index % 2 === 0 ? ['user:priyanka', 'group:lumen-labs'] : ['user:nova'],
   toolbarHidden: false,
+  allowDownload: true,
+  allowCollaboration: index % 3 === 0,
+  collaborators: index % 3 === 0 ? ['user:arjun'] : [],
   proxyConfig: DEMO_DEFAULT_PROXY_CONFIG,
   deleted: false,
 }));
@@ -991,6 +1008,9 @@ const demoPageState = {
 };
 
 let profileSettingsUi = null;
+let workTransferUi = null;
+let pendingWorkSettingsFocus = '';
+let workSettingsEntryRoute = '';
 
 const demoAnchorCommentsByWork = new Map();
 const demoWorkCommentsByWork = new Map();
@@ -1072,7 +1092,7 @@ function pageTopbar({ onColor = false } = {}) {
             <span class="avatar-status-badge" aria-label="28 条未读消息">28</span>
           </button>
           <div class="avatar-mailbox-popover" aria-label="消息通知">
-            <iframe src="./inbox-prototype/weekly-default.html?embed=1&amp;v=20260912bj" title="消息通知" loading="eager"></iframe>
+            <iframe src="./inbox-prototype/weekly-default.html?embed=1&amp;v=20261016e" title="消息通知" loading="eager"></iframe>
           </div>
         </div>
       </div>
@@ -1128,7 +1148,7 @@ function appShell(content, active = '') {
 
 function openDemoModal(title, content, { wide = false } = {}) {
   document.querySelector('#dynamicDemoModal')?.remove();
-  profileSettingsUi = null;
+  workTransferUi = null;
   const modal = document.createElement('div');
   modal.id = 'dynamicDemoModal';
   modal.className = 'demo-modal-backdrop';
@@ -1145,17 +1165,35 @@ function openDemoModal(title, content, { wide = false } = {}) {
 
 function closeDemoModal() {
   document.querySelector('#dynamicDemoModal')?.remove();
-  profileSettingsUi = null;
+  workTransferUi = null;
   document.body.classList.remove('modal-open');
 }
 
-function profileSettingsTabsMarkup(activeTab) {
-  return `<nav class="profile-settings-tabs" role="tablist" aria-label="作品设置">
+function demoConfirmCardMarkup({ title, titleId, cancelLabel = '取消', confirmLabel = '确认', cancelAttribute = 'data-demo-close', confirmAttribute, cardAttribute = '' }) {
+  return `<div class="pop-c-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="${titleId}" ${cardAttribute}>
+    <div class="pop-c-confirm-head"><img class="pop-c-confirm-icon" src="./assets/sidebar/icon-warning.svg" width="20" height="20" alt="" /><span class="pop-c-confirm-title" id="${titleId}">${safeText(title)}</span></div>
+    <div class="pop-c-confirm-foot"><button class="pop-c-confirm-cancel" type="button" ${cancelAttribute}>${safeText(cancelLabel)}</button><button class="pop-c-confirm-ok" type="button" ${confirmAttribute}>${safeText(confirmLabel)}</button></div>
+  </div>`;
+}
+
+function openDemoConfirm(title, { cancelLabel = '取消', confirmLabel = '确认', confirmAttribute }) {
+  closeDemoModal();
+  const modal = document.createElement('div');
+  modal.id = 'dynamicDemoModal';
+  modal.className = 'pop-c-confirm-mask';
+  modal.innerHTML = demoConfirmCardMarkup({ title, titleId: 'dynamicConfirmTitle', cancelLabel, confirmLabel, confirmAttribute });
+  document.body.appendChild(modal);
+  document.body.classList.add('modal-open');
+  modal.querySelector('[data-demo-close]')?.focus();
+}
+
+function profileSettingsRailMarkup(activeTab) {
+  return `<nav class="work-settings-rail-nav" role="tablist" aria-label="作品设置">
     ${[
       ['basic', '基本信息'],
       ['permission', '权限管理'],
       ['advanced', '高级设置'],
-    ].map(([value, label]) => `<button class="${activeTab === value ? 'active' : ''}" type="button" role="tab" aria-selected="${activeTab === value}" data-profile-settings-tab="${value}">${label}</button>`).join('')}
+    ].map(([value, label]) => `<button class="version-item${activeTab === value ? ' active' : ''}" type="button" role="tab" aria-selected="${activeTab === value}" data-profile-settings-tab="${value}">${label}</button>`).join('')}
   </nav>`;
 }
 
@@ -1168,7 +1206,7 @@ function profileSettingsPreviewMarkup(work) {
   return `<article class="profile-settings-preview" data-profile-settings-preview>
     <div class="profile-settings-preview-cover">
       <img src="${demoCoverSrc(work, 'landscape')}" alt="" />
-      <span class="profile-work-card-visibility-badge profile-work-card-visibility-badge-${coverTheme}">${visibilityLabel(work.visibility)}</span>
+      <span class="profile-work-card-visibility-badge profile-work-card-visibility-badge-${coverTheme}">${visibilityLabel(profileSettingsUi?.variant === 'cards' && profileSettingsUi.workId === work.id ? profileSettingsUi.permissionDraft.visibility : work.visibility)}</span>
     </div>
     <strong title="${safeText(work.title)}">${safeText(work.title)}</strong>
     <div class="profile-settings-preview-tags">
@@ -1185,7 +1223,7 @@ function profileSettingsTagListMarkup(work) {
 }
 
 function profileSettingsBasicMarkup(work) {
-  return `<section class="profile-settings-basic-panel" role="tabpanel">
+  return `<section class="profile-settings-basic-panel work-settings-basic-panel" role="tabpanel">
     <div class="profile-settings-basic-form">
       <div class="profile-settings-field profile-settings-title-field">
         <label for="profileSettingsTitle">作品名称</label>
@@ -1194,6 +1232,13 @@ function profileSettingsBasicMarkup(work) {
           <span data-settings-title-count>${work.title.length}/50</span>
         </div>
         <p class="profile-settings-error" data-settings-title-error${work.title ? ' hidden' : ''}>作品名字不能为空</p>
+      </div>
+      <div class="profile-settings-field profile-settings-summary-field">
+        <label for="profileSettingsSummary">作品简介</label>
+        <div class="profile-settings-textarea-shell">
+          <textarea id="profileSettingsSummary" data-settings-summary="${work.id}" maxlength="100" placeholder="用一两句话介绍这个作品" autocomplete="off">${safeText(work.summary ?? '')}</textarea>
+          <span class="profile-settings-textarea-count" data-settings-summary-count>${(work.summary ?? '').length}/100</span>
+        </div>
       </div>
       <div class="profile-settings-field profile-settings-tag-field">
         <label for="profileSettingsTagInput">添加标签</label>
@@ -1204,9 +1249,7 @@ function profileSettingsBasicMarkup(work) {
         </div>
       </div>
       <div class="profile-settings-tag-list" data-settings-tag-list>${profileSettingsTagListMarkup(work)}</div>
-      <button class="profile-settings-delete-button" type="button" data-profile-delete-request="${work.id}">删除作品</button>
     </div>
-    <div class="profile-settings-preview-divider" aria-hidden="true"></div>
     ${profileSettingsPreviewMarkup(work)}
   </section>`;
 }
@@ -1215,62 +1258,128 @@ function profilePermissionEntry(id) {
   return DEMO_PERMISSION_DIRECTORY.find((entry) => entry.id === id);
 }
 
-function profilePermissionChipMarkup(entry, index) {
+function profilePermissionChipMarkup(entry, index, actionAttribute = 'data-settings-remove-grant') {
   if (!entry) return '';
   return `<span class="profile-settings-grant-chip">
     <img src="${entry.avatar}" alt="" />
     <span>${safeText(entry.type === 'group' ? `${entry.label} (${entry.members}人)` : entry.username)}</span>
-    <button type="button" data-settings-remove-grant="${index}" aria-label="移除 ${safeText(entry.label)}"></button>
+    <button type="button" ${actionAttribute}="${index}" aria-label="移除 ${safeText(entry.label)}"></button>
   </span>`;
 }
 
 function profileSettingsPermissionMarkup(work) {
-  const specified = work.visibility === 'specified';
-  return `<section class="profile-settings-permission-panel" role="tabpanel">
-    <div class="profile-settings-permission-row">
-      <span class="profile-settings-field-label">发布类型</span>
-      <div class="profile-settings-radio-group" role="radiogroup" aria-label="发布类型">
-        ${[
-          ['private', '私有'],
-          ['internal', '公开'],
-          ['specified', '指定人可见'],
-        ].map(([value, label]) => `<label><input type="radio" name="profileSettingsVisibility" value="${value}" data-settings-visibility="${work.id}" ${work.visibility === value ? 'checked' : ''} /><span>${label}</span></label>`).join('')}
-      </div>
-    </div>
-    <div class="profile-settings-permission-content" data-settings-permission-content ${specified ? '' : 'hidden'}>
-      <div class="profile-settings-permission-row profile-settings-grant-row">
-        <label class="profile-settings-field-label" for="profileSettingsGrantSearch">添加授权</label>
-        <div class="profile-settings-grant-composer">
-          <input id="profileSettingsGrantSearch" data-settings-grant-search value="${safeText(profileSettingsUi?.searchQuery ?? '')}" placeholder="输入用户名或群组名，例如 nova" autocomplete="off" />
-          <div class="profile-settings-search-results" data-settings-search-results hidden></div>
+  const draft = profileSettingsUi.permissionDraft;
+  const specified = draft.visibility === 'specified';
+  const downloadVisible = draft.visibility !== 'private';
+  const inviteUrl = `https://${work.slug}.popo.baidu-int.com?collab=1`;
+  const inviteText = `打开泡泡作品《${work.title}》接力编辑：${inviteUrl}`;
+  return `<section class="profile-settings-permission-panel work-settings-permission-panel" role="tabpanel">
+    <div class="work-settings-permission-section">
+      <h3 class="work-settings-section-title">访问范围</h3>
+      <div class="profile-settings-permission-row">
+        <span class="profile-settings-field-label">可见范围</span>
+        <div class="profile-settings-radio-group" role="radiogroup" aria-label="可见范围">
+          ${[
+            ['private', '私有'],
+            ['internal', '公开'],
+            ['specified', '指定人可见'],
+          ].map(([value, label]) => `<label><input type="radio" name="profileSettingsVisibility" value="${value}" data-settings-visibility="${work.id}" ${draft.visibility === value ? 'checked' : ''} /><span>${label}</span></label>`).join('')}
         </div>
       </div>
-      <div class="profile-settings-grant-list" data-settings-grant-list>
-        ${(work.grants ?? []).map((id, index) => profilePermissionChipMarkup(profilePermissionEntry(id), index)).join('') || '<span class="profile-settings-empty-note">暂未添加授权对象</span>'}
+      <div class="profile-settings-permission-content" data-settings-permission-content ${specified ? '' : 'hidden'}>
+        <div class="profile-settings-permission-row profile-settings-grant-row">
+          <label class="profile-settings-field-label" for="profileSettingsGrantSearch">添加授权</label>
+          <div class="profile-settings-grant-composer">
+            <input id="profileSettingsGrantSearch" data-settings-grant-search value="${safeText(profileSettingsUi.searchQuery)}" placeholder="搜索用户名或群组名称" autocomplete="off" />
+            <div class="profile-settings-search-results" data-settings-search-results hidden></div>
+          </div>
+        </div>
+        <div class="profile-settings-grant-list" data-settings-grant-list>
+          ${draft.grants.map((id, index) => profilePermissionChipMarkup(profilePermissionEntry(id), index)).join('') || '<span class="profile-settings-empty-note">暂未添加授权对象</span>'}
+        </div>
       </div>
+    </div>
+    ${downloadVisible ? `<div class="work-settings-divider" aria-hidden="true"></div>
+    <div class="work-settings-permission-section">
+      <h3 class="work-settings-section-title">下载权限</h3>
+      <div class="profile-settings-advanced-row">
+        <span class="profile-settings-advanced-label">允许下载源码 <button class="profile-settings-help" type="button" aria-label="下载源码说明" data-tooltip="开启后，访问者可以下载该作品的源码"><img src="./assets/icons/help.svg" alt="" /></button></span>
+        <label class="profile-settings-switch"><input type="checkbox" aria-label="允许下载源码" data-settings-allow-download ${draft.allowDownload ? 'checked' : ''} /><span></span></label>
+      </div>
+    </div>` : ''}
+    <div class="work-settings-divider" aria-hidden="true"></div>
+    <div class="work-settings-permission-section">
+      <h3 class="work-settings-section-title">协作</h3>
+      <div class="profile-settings-advanced-row">
+        <span class="profile-settings-advanced-label">接力编辑 <button class="profile-settings-help" type="button" aria-label="接力编辑说明" data-tooltip="开启后，可添加协作者，通过邀请链接在 iDev 中接力编辑作品"><img src="./assets/icons/help.svg" alt="" /></button></span>
+        <label class="profile-settings-switch"><input type="checkbox" aria-label="接力编辑" data-settings-allow-collaboration ${draft.allowCollaboration ? 'checked' : ''} /><span></span></label>
+      </div>
+      ${draft.allowCollaboration ? `<div class="work-settings-collaboration-body">
+        <div class="profile-settings-permission-row profile-settings-grant-row">
+          <div class="profile-settings-field-label work-settings-collaborator-label">
+            <label for="workCollaboratorSearch">协作者</label>
+            <span class="profile-settings-help-wrap">
+              <button class="profile-settings-help profile-settings-help--rich" type="button" aria-label="协作者权限说明" aria-describedby="collaboratorHelpTip"><img src="./assets/icons/help.svg" alt="" /></button>
+              <span class="profile-settings-tooltip" id="collaboratorHelpTip" role="tooltip">协作者可维护作品内容与可见人名单，但不能改可见性档位、高级设置和作品归属。<button class="profile-settings-tooltip-link" type="button" data-collaborator-help>查看协作者权限说明</button></span>
+            </span>
+          </div>
+          <div class="profile-settings-grant-composer">
+            <input id="workCollaboratorSearch" data-settings-collaborator-search value="${safeText(profileSettingsUi.collaboratorQuery)}" placeholder="输入用户名、邮箱或群组名前缀" autocomplete="off" />
+            <div class="profile-settings-search-results" data-settings-collaborator-results hidden></div>
+          </div>
+        </div>
+        <div class="profile-settings-grant-list work-settings-collaborator-list" data-settings-collaborator-list${draft.collaborators.length ? '' : ' hidden'}>
+          ${draft.collaborators.map((id, index) => profilePermissionChipMarkup(profilePermissionEntry(id), index, 'data-settings-remove-collaborator')).join('')}
+        </div>
+        <div class="work-settings-invite">
+          <p>把下面的链接发给协作者，TA 在 iDev 中打开即可接力编辑</p>
+          <div class="work-settings-invite-box">
+            <code>${safeText(inviteText)}</code>
+            <button type="button" data-copy-collaboration-link="${work.id}">复制</button>
+          </div>
+        </div>
+      </div>` : ''}
+    </div>
+    <div class="work-settings-tab-actions">
+      <button class="profile-settings-cancel" type="button" data-settings-cancel-permission>取消</button>
+      <button class="profile-settings-save" type="button" data-settings-save-permission>保存</button>
     </div>
   </section>`;
 }
 
-function profileSettingsAdvancedMarkup() {
+function profileSettingsAdvancedMarkup(work) {
   const draft = profileSettingsUi.advancedDraft;
-  return `<section class="profile-settings-advanced-panel" role="tabpanel">
+  return `<section class="profile-settings-advanced-panel work-settings-advanced-panel" role="tabpanel">
     <div class="profile-settings-advanced-row">
-      <span class="profile-settings-advanced-label">在作品详情页显示工具栏 <button class="profile-settings-help" type="button" aria-label="工具栏说明" data-tooltip="保存后控制作品详情页右侧工具栏是否显示"><img src="./assets/icons/help.svg" alt="" /></button></span>
+      <span class="profile-settings-advanced-label">是否展示分享互动栏 <button class="profile-settings-help" type="button" aria-label="分享互动栏说明" data-tooltip="保存后控制作品详情页是否展示分享互动栏"><img src="./assets/icons/help.svg" alt="" /></button></span>
       <label class="profile-settings-switch"><input type="checkbox" data-settings-toolbar-draft ${draft.toolbarHidden ? '' : 'checked'} /><span></span></label>
     </div>
-    <div class="profile-settings-proxy-row">
-      <label class="profile-settings-advanced-label" for="profileSettingsProxy">代理配置 <button class="profile-settings-help" type="button" aria-label="代理配置说明" data-tooltip="仅校验配置文本格式，不会执行其中代码"><img src="./assets/icons/help.svg" alt="" /></button></label>
-      <div class="profile-settings-proxy-editor" data-settings-proxy-editor>
+    <div class="work-settings-divider" aria-hidden="true"></div>
+    <div class="profile-settings-proxy-row work-settings-proxy-row">
+      <div class="profile-settings-advanced-label work-settings-proxy-label">
+        <label for="profileSettingsProxy">代理配置</label>
+        <span class="profile-settings-help-wrap">
+          <button class="profile-settings-help profile-settings-help--rich" type="button" aria-label="代理配置说明" aria-describedby="proxyConfigHelpTip"><img src="./assets/icons/help.svg" alt="" /></button>
+          <span class="profile-settings-tooltip" id="proxyConfigHelpTip" role="tooltip">按 JSON 填写转发规则，用于把作品内的接口请求代理到指定服务；留空表示不启用代理。<button class="profile-settings-tooltip-link" type="button" data-proxy-help>查看配置说明</button></span>
+        </span>
+      </div>
+      <div class="profile-settings-proxy-editor work-settings-proxy-editor" data-settings-proxy-editor>
         <textarea id="profileSettingsProxy" data-settings-proxy-draft spellcheck="false" placeholder="请输入代理配置">${safeText(draft.proxyConfig)}</textarea>
-        <span class="profile-settings-resize-mark" aria-hidden="true">⌟</span>
         <p class="profile-settings-error" data-settings-proxy-error hidden></p>
       </div>
     </div>
-    <div class="profile-settings-advanced-actions">
-      <button class="profile-settings-cancel" type="button" data-demo-close>取消</button>
+    <div class="work-settings-tab-actions">
+      <button class="profile-settings-cancel" type="button" data-settings-cancel-advanced>取消</button>
       <button class="profile-settings-save" type="button" data-settings-save-advanced>保存</button>
     </div>
+    <div class="work-settings-divider" aria-hidden="true"></div>
+    <section aria-labelledby="workSettingsManagementTitle">
+      <h2 class="work-settings-section-title" id="workSettingsManagementTitle">作品管理</h2>
+      <div class="tool-row">
+        <button class="page-secondary" type="button" data-transfer-work="${work.id}">转交作品</button>
+        <button class="page-danger" type="button" data-profile-delete-request="${work.id}">删除作品</button>
+      </div>
+    </section>
   </section>`;
 }
 
@@ -1280,69 +1389,691 @@ function profileSettingsPanelMarkup(work, tab) {
   return profileSettingsBasicMarkup(work);
 }
 
-function syncProfileSettingsScrollIndicator() {
-  const form = document.querySelector('.profile-settings-basic-form');
-  const indicator = document.querySelector('.profile-settings-preview-divider');
-  if (!form || !indicator) return;
-  const maxScroll = Math.max(0, form.scrollHeight - form.clientHeight);
-  const deleteButton = form.querySelector('.profile-settings-delete-button');
-  const deletePushedOut = Boolean(deleteButton && deleteButton.offsetTop >= form.clientHeight);
-  const scrollable = maxScroll > 1 && deletePushedOut;
-  indicator.classList.toggle('is-scrollable', scrollable);
-  if (!scrollable) {
-    indicator.style.setProperty('--profile-settings-scroll-y', '0px');
+function renderProfileSettingsPanel({ focusSelector = '' } = {}) {
+  if (profileSettingsUi?.layout === 'single') {
+    renderSettingsCDynamicSections();
     return;
   }
-  const thumbHeight = Math.min(168, indicator.clientHeight);
-  const maxThumbTravel = Math.max(0, indicator.clientHeight - thumbHeight);
-  const thumbY = maxScroll ? (form.scrollTop / maxScroll) * maxThumbTravel : 0;
-  indicator.style.setProperty('--profile-settings-scroll-y', `${thumbY}px`);
-}
-
-function renderProfileSettingsPanel({ focusSelector = '' } = {}) {
   const work = findDemoWork(profileSettingsUi?.workId);
-  const dialog = document.querySelector('[data-profile-settings-dialog]');
-  if (!work || !dialog) return;
-  dialog.querySelector('[data-profile-settings-tabs]').innerHTML = profileSettingsTabsMarkup(profileSettingsUi.tab);
-  dialog.querySelector('[data-profile-settings-body]').innerHTML = profileSettingsPanelMarkup(work, profileSettingsUi.tab);
-  const basicForm = dialog.querySelector('.profile-settings-basic-form');
-  basicForm?.addEventListener('scroll', syncProfileSettingsScrollIndicator, { passive: true });
-  window.requestAnimationFrame(syncProfileSettingsScrollIndicator);
+  const page = document.querySelector('[data-work-settings-page]');
+  if (!work || !page) return;
+  const rail = page.querySelector('[data-profile-settings-rail]');
+  if (rail) rail.innerHTML = profileSettingsRailMarkup(profileSettingsUi.tab);
+  const body = page.querySelector('[data-work-settings-body]');
+  if (body) body.innerHTML = profileSettingsPanelMarkup(work, profileSettingsUi.tab);
   if (profileSettingsUi.tab === 'permission' && profileSettingsUi.searchQuery) renderProfilePermissionSearchResults();
-  if (focusSelector) window.setTimeout(() => dialog.querySelector(focusSelector)?.focus(), 0);
+  if (profileSettingsUi.tab === 'permission' && profileSettingsUi.collaboratorQuery) renderWorkCollaboratorResults();
+  if (focusSelector) window.setTimeout(() => page.querySelector(focusSelector)?.focus(), 0);
 }
 
-function openProfileSettingsModal(work, initialTab = 'basic', { focusTags = false } = {}) {
-  document.querySelector('#dynamicDemoModal')?.remove();
+function workSettingsMarkup(id, { layout = 'default', variant = '' } = {}) {
+  const work = findDemoWork(id);
+  if (!work) return notFoundMarkup('作品不存在', '该作品可能已被删除或链接有误。');
+  document.title = `设置 · ${work.title} · popo`;
   profileSettingsUi = {
     workId: work.id,
-    tab: initialTab,
+    layout,
+    variant,
+    basicOriginal: { title: work.title, summary: work.summary ?? '', tags: [...work.tags] },
+    tab: 'basic',
     searchQuery: '',
     searchTab: 'user',
+    collaboratorQuery: '',
+    permissionDraft: {
+      visibility: work.visibility,
+      grants: [...(work.grants ?? [])],
+      allowDownload: work.allowDownload !== false,
+      autoShareAuthorize: work.autoShareAuthorize !== false,
+      allowCollaboration: work.allowCollaboration === true,
+      collaborators: [...(work.collaborators ?? [])],
+    },
     advancedDraft: {
       toolbarHidden: work.toolbarHidden === true,
       proxyConfig: work.proxyConfig ?? '',
     },
   };
+  if (layout === 'single') return workSettingsSingleMarkup(work, variant);
+  return `<div class="work-settings-page${layout === 'centered' ? ' work-settings-page--centered' : ''}" data-work-settings-page>
+    <header class="versions-header work-settings-header">
+      <button class="page-secondary work-settings-back" type="button" data-settings-back><img src="./assets/icons/back.svg" width="16" height="16" alt="" /><span>返回</span></button>
+      <div class="versions-title work-settings-header-left">
+        <h1 class="work-settings-title">作品设置</h1>
+        <strong class="work-settings-context" title="${safeText(work.title)}">${safeText(work.title)}</strong>
+      </div>
+    </header>
+    <div class="work-settings-layout">
+      <aside class="work-settings-rail" aria-label="设置分类">
+        <div data-profile-settings-rail>${profileSettingsRailMarkup('basic')}</div>
+      </aside>
+      <main class="work-settings-main">
+        <div class="work-settings-body" data-work-settings-body>${profileSettingsPanelMarkup(work, 'basic')}</div>
+      </main>
+    </div>
+  </div>`;
+}
+
+/* Plan C: single-page settings with one save button and a section outline. */
+const SETTINGS_C_SECTIONS = [
+  ['basic', '基本信息', '设置作品在个人主页和广场中展示的名称、简介与标签'],
+  ['permission', '可见性', '控制谁可以访问作品，以及是否允许下载源码'],
+  ['collaboration', '协同编辑', '邀请协作者一起编辑作品'],
+  ['advanced', '高级设置', '作品详情页的展示方式与接口代理配置'],
+];
+
+// Plan D (cards variant) uses lighter icons from the Figma spec.
+function settingsCIcon(name) {
+  return `./assets/icons/${name}${profileSettingsUi?.variant === 'cards' ? '-muted' : ''}.svg`;
+}
+
+function settingsCHelp(label, tip) {
+  return `<button class="profile-settings-help" type="button" aria-label="${label}" data-tooltip="${tip}"><img src="${settingsCIcon('help')}" alt="" /></button>`;
+}
+
+function settingsCBasicFields(work) {
+  return `<div class="settings-c-field">
+      <label class="settings-c-label" for="profileSettingsTitle">作品名称</label>
+      <div class="profile-settings-input-shell${work.title ? '' : ' is-error'}">
+        <input id="profileSettingsTitle" data-settings-title="${work.id}" maxlength="50" value="${safeText(work.title)}" autocomplete="off" />
+        <span data-settings-title-count>${work.title.length}/50</span>
+      </div>
+      <p class="profile-settings-error" data-settings-title-error${work.title ? ' hidden' : ''}>作品名字不能为空</p>
+    </div>
+    <div class="settings-c-field">
+      <label class="settings-c-label" for="profileSettingsSummary">作品简介</label>
+      <div class="profile-settings-textarea-shell">
+        <textarea id="profileSettingsSummary" data-settings-summary="${work.id}" maxlength="100" placeholder="用一两句话介绍这个作品" autocomplete="off">${safeText(work.summary ?? '')}</textarea>
+        <span class="profile-settings-textarea-count" data-settings-summary-count>${(work.summary ?? '').length}/100</span>
+      </div>
+    </div>
+    <div class="settings-c-field">
+      <label class="settings-c-label" for="profileSettingsTagInput">添加标签</label>
+      <div class="profile-settings-tag-composer">
+        <input id="profileSettingsTagInput" data-settings-tag-input placeholder="请输入标签名" autocomplete="off" />
+        <button type="button" data-settings-add-tag>添加</button>
+        <div class="profile-settings-tag-suggestions" data-settings-tag-suggestions hidden></div>
+      </div>
+      <div class="profile-settings-tag-list" data-settings-tag-list>${profileSettingsTagListMarkup(work)}</div>
+    </div>`;
+}
+
+function settingsCGrantField(work) {
+  const draft = profileSettingsUi.permissionDraft;
+  const specified = draft.visibility === 'specified';
+  return specified ? `<div class="settings-c-field">
+      <label class="settings-c-label" for="profileSettingsGrantSearch">添加授权</label>
+      <div class="profile-settings-grant-composer">
+        <input id="profileSettingsGrantSearch" data-settings-grant-search value="${safeText(profileSettingsUi.searchQuery)}" placeholder="输入用户名、邮箱或群组名前缀，如 zhangsan" autocomplete="off" />
+        <div class="profile-settings-search-results" data-settings-search-results hidden></div>
+      </div>
+      <div class="profile-settings-grant-list" data-settings-grant-list>
+        ${draft.grants.map((id, index) => profilePermissionChipMarkup(profilePermissionEntry(id), index)).join('') || '<span class="profile-settings-empty-note">暂未添加授权对象</span>'}
+      </div>
+    </div>` : '';
+}
+
+function settingsCPermissionFields(work) {
+  const draft = profileSettingsUi.permissionDraft;
+  const specified = draft.visibility === 'specified';
+  return `<div class="settings-c-field">
+      <span class="settings-c-label">可见性</span>
+      <div class="profile-settings-radio-group" role="radiogroup" aria-label="可见性">
+        ${[['private', '私有'], ['internal', '公开'], ['specified', '指定人可见']].map(([value, label]) => `<label><input type="radio" name="profileSettingsVisibility" value="${value}" data-settings-visibility="${work.id}" ${draft.visibility === value ? 'checked' : ''} /><span>${label}</span></label>`).join('')}
+      </div>
+    </div>
+    ${profileSettingsUi.variant === 'cards' ? settingsCGrantField(work) : ''}
+    ${profileSettingsUi.variant === 'cards' && specified ? `<div class="settings-c-field settings-c-switch-row">
+      <span class="profile-settings-advanced-label">转发自动授权 ${settingsCHelp('转发自动授权说明', '开启后，能查看本作品的人在如流转发作品链接时，所在会话的成员会自动获得查看权限。关闭后只有你本人转发才会自动授权。')}</span>
+      <label class="profile-settings-switch"><input type="checkbox" aria-label="转发自动授权" data-settings-auto-share ${draft.autoShareAuthorize ? 'checked' : ''} /><span></span></label>
+    </div>` : ''}
+    ${draft.visibility !== 'private' ? `<div class="settings-c-field settings-c-switch-row">
+      <span class="profile-settings-advanced-label">允许下载源码 ${settingsCHelp('下载源码说明', '开启后，访问者可以下载该作品的源码')}</span>
+      <label class="profile-settings-switch"><input type="checkbox" aria-label="允许下载源码" data-settings-allow-download ${draft.allowDownload ? 'checked' : ''} /><span></span></label>
+    </div>` : ''}
+    ${profileSettingsUi.variant === 'cards' ? '' : settingsCGrantField(work)}`;
+}
+
+function settingsCCollaborationFields(work) {
+  const draft = profileSettingsUi.permissionDraft;
+  const inviteText = `打开泡泡作品《${work.title}》接力编辑：https://${work.slug}.popo.baidu-int.com?collab=1`;
+  return `<div class="settings-c-field settings-c-switch-row">
+      <span class="profile-settings-advanced-label">协同编辑 ${settingsCHelp('协同编辑说明', '开启后，可添加协作者，通过邀请链接在 iDev 中接力编辑作品')}</span>
+      <label class="profile-settings-switch"><input type="checkbox" aria-label="协同编辑" data-settings-allow-collaboration ${draft.allowCollaboration ? 'checked' : ''} /><span></span></label>
+    </div>
+    ${draft.allowCollaboration ? `<div class="settings-c-field">
+      <div class="settings-c-label settings-c-label--help">
+        <label for="workCollaboratorSearch">协作者</label>
+        <span class="profile-settings-help-wrap">
+          <button class="profile-settings-help profile-settings-help--rich" type="button" aria-label="协作者权限说明" aria-describedby="collaboratorHelpTip"><img src="${settingsCIcon('help')}" alt="" /></button>
+          <span class="profile-settings-tooltip" id="collaboratorHelpTip" role="tooltip">协作者可维护作品内容与可见人名单，但不能改可见性档位、高级设置和作品归属。<button class="profile-settings-tooltip-link" type="button" data-collaborator-help>查看协作者权限说明</button></span>
+        </span>
+      </div>
+      <div class="profile-settings-grant-composer">
+        <input id="workCollaboratorSearch" data-settings-collaborator-search value="${safeText(profileSettingsUi.collaboratorQuery)}" placeholder="输入用户名、邮箱或群组名前缀，邀请协作者一起编辑" autocomplete="off" />
+        <div class="profile-settings-search-results" data-settings-collaborator-results hidden></div>
+      </div>
+      <div class="profile-settings-grant-list" data-settings-collaborator-list${draft.collaborators.length ? '' : ' hidden'}>
+        ${draft.collaborators.map((id, index) => profilePermissionChipMarkup(profilePermissionEntry(id), index, 'data-settings-remove-collaborator')).join('')}
+      </div>
+    </div>
+    <div class="settings-c-field">
+      <div class="work-settings-invite settings-c-invite">
+        <p>把下面这段话发给协作者，TA 粘贴给 iDev 即可打开作品接力编辑</p>
+        <div class="work-settings-invite-box"><code>${safeText(inviteText)}</code><button type="button" data-copy-collaboration-link="${work.id}">复制</button></div>
+      </div>
+    </div>` : ''}`;
+}
+
+function settingsCAdvancedFields() {
+  const draft = profileSettingsUi.advancedDraft;
+  return `<div class="settings-c-field settings-c-switch-row">
+      <span class="profile-settings-advanced-label">是否展示分享互动栏 ${settingsCHelp('分享互动栏说明', '保存后控制作品详情页是否展示分享互动栏')}</span>
+      <label class="profile-settings-switch"><input type="checkbox" aria-label="是否展示分享互动栏" data-settings-toolbar-draft ${draft.toolbarHidden ? '' : 'checked'} /><span></span></label>
+    </div>
+    <div class="settings-c-field">
+      <div class="settings-c-label settings-c-label--help">
+        <label for="profileSettingsProxy">代理配置</label>
+        <span class="profile-settings-help-wrap">
+          <button class="profile-settings-help profile-settings-help--rich" type="button" aria-label="代理配置说明" aria-describedby="proxyConfigHelpTip"><img src="${settingsCIcon('help')}" alt="" /></button>
+          <span class="profile-settings-tooltip" id="proxyConfigHelpTip" role="tooltip">按 JSON 填写转发规则，用于把作品内的接口请求代理到指定服务；留空表示不启用代理。<button class="profile-settings-tooltip-link" type="button" data-proxy-help>查看配置说明</button></span>
+        </span>
+      </div>
+      <div class="profile-settings-proxy-editor settings-c-proxy-editor" data-settings-proxy-editor>
+        <textarea id="profileSettingsProxy" data-settings-proxy-draft spellcheck="false" placeholder="请输入代理配置">${safeText(draft.proxyConfig)}</textarea>
+        <img class="settings-c-proxy-handle" src="./assets/icons/expand.svg" width="16" height="16" alt="" aria-hidden="true" />
+      </div>
+      <p class="profile-settings-error" data-settings-proxy-error hidden></p>
+    </div>`;
+}
+
+function settingsCSectionBody(work, key) {
+  if (key === 'basic') return settingsCBasicFields(work);
+  if (key === 'permission') return settingsCPermissionFields(work);
+  if (key === 'collaboration') return settingsCCollaborationFields(work);
+  return settingsCAdvancedFields();
+}
+
+function settingsCOutlineMarkup(variant) {
+  return `<nav class="settings-c-outline" aria-label="设置大纲">
+      ${variant === 'cards' ? '<span class="settings-c-outline-bar" aria-hidden="true"></span>' : ''}
+      ${SETTINGS_C_SECTIONS.map(([key, title], index) => `<button class="${index === 0 ? 'active' : ''}" type="button" data-settings-c-jump="${key}"><span>${title}</span>${variant === 'cards' ? '' : '<i aria-hidden="true"></i>'}</button>`).join('')}
+    </nav>`;
+}
+
+function workSettingsSingleMarkup(work, variant = '') {
+  return `<div class="settings-c-page${variant === 'cards' ? ' settings-c-page--cards' : ''}" data-work-settings-page data-settings-c-page>
+    <header class="settings-c-header">
+      <div class="settings-c-header-left">
+        <button class="page-secondary work-settings-back" type="button" data-settings-back><img src="${settingsCIcon('back')}" width="16" height="16" alt="" /><span>返回</span></button>
+        <h1 class="work-settings-title">作品设置</h1>
+        <strong class="work-settings-context" title="${safeText(work.title)}">${safeText(work.title)}</strong>
+        ${variant === 'cards' ? '' : '<span class="settings-c-dirty-note" data-settings-c-dirty-note hidden>有未保存的修改</span>'}
+      </div>
+      <div class="settings-c-header-actions">
+        <div class="settings-c-manage">
+          <button class="settings-c-text-button" type="button" data-settings-c-transfer>转交作品</button>
+          <button class="settings-c-text-button is-danger" type="button" data-settings-c-delete>删除作品</button>
+        </div>
+        <div class="settings-c-more">
+          <button class="settings-c-text-button settings-c-more-trigger" type="button" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" data-settings-c-more>···</button>
+          <div class="settings-c-more-menu" role="menu" data-settings-c-more-menu hidden>
+            <button type="button" role="menuitem" data-settings-c-transfer>转交作品</button>
+            <button class="is-danger" type="button" role="menuitem" data-settings-c-delete>删除作品</button>
+          </div>
+        </div>
+        <span class="settings-c-header-divider" aria-hidden="true"></span>
+        <button class="profile-settings-save settings-c-save" type="button" data-settings-c-save disabled>保存</button>
+      </div>
+    </header>
+    <main class="settings-c-main">
+      <div class="settings-c-container">
+        ${variant === 'cards' ? `<div class="settings-d-outline">${settingsCOutlineMarkup(variant)}</div>` : ''}
+        ${variant === 'cards' ? '<div class="settings-d-sections">' : ''}
+        ${SETTINGS_C_SECTIONS.map(([key, title, desc]) => `<section class="settings-c-section" id="settings-c-${key}" data-settings-c-section="${key}" aria-labelledby="settings-c-${key}-title">
+          <div class="settings-c-section-head">
+            <h2 id="settings-c-${key}-title">${title}</h2>
+            ${variant === 'cards' ? '' : `<p>${desc}</p>`}
+            ${key === 'basic' && variant !== 'cards' ? profileSettingsPreviewMarkup(work) : ''}
+          </div>
+          <div class="settings-c-section-body" data-settings-c-body="${key}">${settingsCSectionBody(work, key)}</div>
+        </section>`).join('')}
+        ${variant === 'cards' ? `</div><div class="settings-d-preview">${profileSettingsPreviewMarkup(work)}</div>` : ''}
+      </div>
+    </main>
+    ${variant === 'cards' ? '' : settingsCOutlineMarkup(variant)}
+  </div>`;
+}
+
+function settingsCSectionDirty() {
+  const work = findDemoWork(profileSettingsUi?.workId);
+  if (!work) return {};
+  const original = profileSettingsUi.basicOriginal;
+  const permission = profileSettingsUi.permissionDraft;
+  const advanced = profileSettingsUi.advancedDraft;
+  const sameList = (left, right) => [...left].sort().join('|') === [...right].sort().join('|');
+  return {
+    basic: work.title !== original.title || (work.summary ?? '') !== original.summary || work.tags.join('|') !== original.tags.join('|'),
+    permission: permission.visibility !== work.visibility
+      || permission.allowDownload !== (work.allowDownload !== false)
+      || permission.autoShareAuthorize !== (work.autoShareAuthorize !== false)
+      || !sameList(permission.grants, work.grants ?? []),
+    collaboration: permission.allowCollaboration !== (work.allowCollaboration === true)
+      || !sameList(permission.collaborators, work.collaborators ?? []),
+    advanced: advanced.toolbarHidden !== (work.toolbarHidden === true)
+      || advanced.proxyConfig !== (work.proxyConfig ?? ''),
+  };
+}
+
+function updateSettingsCState() {
+  const page = document.querySelector('[data-settings-c-page]');
+  if (!page || profileSettingsUi?.layout !== 'single') return;
+  const dirty = settingsCSectionDirty();
+  const anyDirty = Object.values(dirty).some(Boolean);
+  page.querySelector('[data-settings-c-save]').disabled = !anyDirty;
+  const dirtyNote = page.querySelector('[data-settings-c-dirty-note]');
+  if (dirtyNote) dirtyNote.hidden = !anyDirty;
+  const errors = profileSettingsUi.errors ?? {};
+  page.querySelectorAll('[data-settings-c-jump]').forEach((item) => {
+    const key = item.dataset.settingsCJump;
+    item.classList.toggle('is-dirty', Boolean(dirty[key]));
+    item.classList.toggle('is-error', Boolean(errors[key]));
+  });
+}
+
+function renderSettingsCDynamicSections() {
+  const work = findDemoWork(profileSettingsUi?.workId);
+  if (!work) return;
+  ['permission', 'collaboration'].forEach((key) => {
+    const body = document.querySelector(`[data-settings-c-body="${key}"]`);
+    if (!body) return;
+    const before = body.getBoundingClientRect().height;
+    body.innerHTML = settingsCSectionBody(work, key);
+    const after = body.getBoundingClientRect().height;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (profileSettingsUi.variant !== 'cards' || reduced || Math.abs(after - before) < 1) return;
+    body.style.overflow = 'hidden';
+    body.style.height = `${before}px`;
+    body.animate([
+      { height: `${before}px`, opacity: .85 },
+      { height: `${after}px`, opacity: 1 },
+    ], { duration: 300, easing: 'cubic-bezier(.2, 0, 0, 1)' }).onfinish = () => {
+      body.style.height = '';
+      body.style.overflow = '';
+    };
+  });
+  if (profileSettingsUi.variant === 'cards') {
+    const preview = document.querySelector('[data-profile-settings-preview]');
+    if (preview) preview.outerHTML = profileSettingsPreviewMarkup(work);
+  }
+  if (profileSettingsUi.searchQuery) renderProfilePermissionSearchResults();
+  if (profileSettingsUi.collaboratorQuery) renderWorkCollaboratorResults();
+  updateSettingsCState();
+}
+
+// Three-way prompt: keep editing / discard / save.
+function openSettingsCChoice(title, { discardLabel, discardAttribute, saveLabel, saveAttribute }) {
+  closeDemoModal();
   const modal = document.createElement('div');
   modal.id = 'dynamicDemoModal';
-  modal.className = 'demo-modal-backdrop profile-settings-backdrop';
-  modal.innerHTML = `<section class="profile-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="profileSettingsTitleLabel" data-profile-settings-dialog>
-    <header class="profile-settings-header">
-      <h2 id="profileSettingsTitleLabel">设置</h2>
-      <button type="button" data-demo-close aria-label="关闭设置"><img src="./assets/sidebar/icon-close.svg" alt="" /></button>
-    </header>
-    <div class="profile-settings-tabs-slot" data-profile-settings-tabs></div>
-    <div class="profile-settings-body" data-profile-settings-body></div>
-  </section>`;
+  modal.className = 'pop-c-confirm-mask';
+  modal.innerHTML = `<div class="pop-c-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="settingsCChoiceTitle">
+    <div class="pop-c-confirm-head"><img class="pop-c-confirm-icon" src="./assets/sidebar/icon-warning.svg" width="20" height="20" alt="" /><span class="pop-c-confirm-title" id="settingsCChoiceTitle">${safeText(title)}</span></div>
+    <div class="pop-c-confirm-foot settings-c-choice-foot">
+      <button class="settings-c-text-button" type="button" data-demo-close>继续编辑</button>
+      <button class="pop-c-confirm-cancel" type="button" ${discardAttribute}>${safeText(discardLabel)}</button>
+      <button class="pop-c-confirm-ok" type="button" ${saveAttribute}>${safeText(saveLabel)}</button>
+    </div>
+  </div>`;
   document.body.appendChild(modal);
   document.body.classList.add('modal-open');
-  renderProfileSettingsPanel({ focusSelector: focusTags ? '[data-settings-tag-input]' : '' });
+  modal.querySelector('[data-demo-close]')?.focus();
+}
+
+function openSettingsCDeleteConfirm(work) {
+  openDemoConfirm('确认删除该作品？', { confirmAttribute: `data-confirm-delete="${work.id}"` });
+}
+
+// Put title/summary/tags back to their values when the page opened.
+function restoreSettingsCBasic() {
+  const work = findDemoWork(profileSettingsUi?.workId);
+  if (!work || profileSettingsUi.layout !== 'single') return;
+  const original = profileSettingsUi.basicOriginal;
+  work.title = original.title;
+  work.summary = original.summary;
+  work.tags = [...original.tags];
+}
+
+function validateSettingsC() {
+  const work = findDemoWork(profileSettingsUi.workId);
+  const errors = {};
+  const titleInvalid = !work.title.trim();
+  if (titleInvalid) errors.basic = true;
+  document.querySelector('[data-settings-title]')?.closest('.profile-settings-input-shell')?.classList.toggle('is-error', titleInvalid);
+  const titleError = document.querySelector('[data-settings-title-error]');
+  if (titleError) titleError.hidden = !titleInvalid;
+  const proxyError = validateProfileProxyFormat(profileSettingsUi.advancedDraft.proxyConfig);
+  if (proxyError) errors.advanced = true;
+  document.querySelector('[data-settings-proxy-editor]')?.classList.toggle('is-error', Boolean(proxyError));
+  const proxyNode = document.querySelector('[data-settings-proxy-error]');
+  if (proxyNode) {
+    proxyNode.textContent = proxyError;
+    proxyNode.hidden = !proxyError;
+  }
+  profileSettingsUi.errors = errors;
+  updateSettingsCState();
+  return SETTINGS_C_SECTIONS.map(([key]) => key).find((key) => errors[key]) ?? '';
+}
+
+function commitSettingsC() {
+  const work = findDemoWork(profileSettingsUi.workId);
+  const permission = profileSettingsUi.permissionDraft;
+  const advanced = profileSettingsUi.advancedDraft;
+  work.visibility = permission.visibility;
+  work.grants = [...permission.grants];
+  work.allowDownload = permission.allowDownload;
+  work.autoShareAuthorize = permission.autoShareAuthorize;
+  work.allowCollaboration = permission.allowCollaboration;
+  work.collaborators = [...permission.collaborators];
+  work.toolbarHidden = advanced.toolbarHidden;
+  work.proxyConfig = advanced.proxyConfig;
+  profileSettingsUi.basicOriginal = { title: work.title, summary: work.summary ?? '', tags: [...work.tags] };
+  syncProfileSettingsPresentation(work);
+  updateSettingsCState();
+}
+
+// then: '' stays on the page, 'leave' goes back, 'transfer' opens the transfer dialog.
+function requestSettingsCSave(then = '', { riskConfirmed = false } = {}) {
+  const work = findDemoWork(profileSettingsUi?.workId);
+  if (!work) return;
+  closeDemoModal();
+  const firstError = validateSettingsC();
+  if (firstError) {
+    scrollToSettingsCSection(firstError);
+    showToast('请先修正标红的内容');
+    return;
+  }
+  const becomesPrivate = work.visibility !== 'private' && profileSettingsUi.permissionDraft.visibility === 'private';
+  if (becomesPrivate && !riskConfirmed) {
+    profileSettingsUi.pendingThen = then;
+    openDemoConfirm('改为私有后，除你以外的访问者将无法再打开作品，确认保存？', { cancelLabel: '再想想', confirmLabel: '确认保存', confirmAttribute: 'data-settings-c-risk-ok' });
+    return;
+  }
+  commitSettingsC();
+  if (then === 'leave') {
+    navigateRoute(workSettingsBackRoute());
+    showToast('设置已保存');
+  } else if (then === 'transfer') {
+    showToast('设置已保存');
+    openWorkTransferDialog(work);
+  } else {
+    showToast('设置已保存');
+  }
+}
+
+let settingsCScrollLock = 0;
+
+function setSettingsCActive(key) {
+  document.querySelectorAll('[data-settings-c-jump]').forEach((item) => {
+    const active = item.dataset.settingsCJump === key;
+    item.classList.toggle('active', active);
+    if (active) item.setAttribute('aria-current', 'true');
+    else item.removeAttribute('aria-current');
+  });
+  syncSettingsCOutlineBar(true);
+}
+
+function syncSettingsCOutlineBar(animate) {
+  const nav = document.querySelector('.settings-d-outline .settings-c-outline');
+  const bar = nav?.querySelector('.settings-c-outline-bar');
+  if (!bar) return;
+  const buttons = [...nav.querySelectorAll('[data-settings-c-jump]')];
+  const index = Math.max(0, buttons.findIndex((button) => button.classList.contains('active')));
+  const toY = index * 32 + 8;
+  const fromIndex = bar.dataset.index === undefined ? index : Number(bar.dataset.index);
+  const fromY = fromIndex * 32 + 8;
+  bar.dataset.index = String(index);
+  if (!animate || fromIndex === index || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    bar.style.transform = `translateY(${toY}px)`;
+    return;
+  }
+  bar.style.transform = `translateY(${toY}px)`;
+  bar.animate([
+    { transform: `translateY(${fromY}px) scaleY(1)` },
+    { transform: `translateY(${toY}px) scaleY(1.08)`, offset: .7 },
+    { transform: `translateY(${toY}px) scaleY(1)` },
+  ], { duration: 260, easing: 'cubic-bezier(.34, 1.45, .64, 1)' });
+}
+
+function scrollToSettingsCSection(key) {
+  const section = document.querySelector(`[data-settings-c-section="${key}"]`);
+  if (!section) return;
+  setSettingsCActive(key);
+  const top = section.getBoundingClientRect().top + window.scrollY - 64 - 24;
+  window.clearTimeout(settingsCScrollLock);
+  settingsCScrollLock = window.setTimeout(() => { settingsCScrollLock = 0; }, 700);
+  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+}
+
+function syncSettingsCOutline() {
+  if (settingsCScrollLock || profileSettingsUi?.layout !== 'single') return;
+  const sections = [...document.querySelectorAll('[data-settings-c-section]')];
+  if (!sections.length) return;
+  const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+  const line = 64 + window.innerHeight / 3;
+  let current = sections[0];
+  sections.forEach((section) => {
+    if (section.getBoundingClientRect().top <= line) current = section;
+  });
+  if (atBottom) current = sections[sections.length - 1];
+  setSettingsCActive(current.dataset.settingsCSection);
+}
+
+window.addEventListener('scroll', syncSettingsCOutline, { passive: true });
+
+function renderWorkTransferResults() {
+  const list = document.querySelector('[data-transfer-results]');
+  if (!list || !workTransferUi) return;
+  const work = findDemoWork(workTransferUi.workId);
+  if (!work) return;
+  const query = workTransferUi.query.trim().toLocaleLowerCase('zh-CN');
+  const candidates = DEMO_PERMISSION_USERS
+    .filter((entry) => entry.username !== work.owner)
+    .filter((entry) => !query || `${entry.username} ${entry.label} ${entry.email}`.toLocaleLowerCase('zh-CN').includes(query))
+    .slice(0, 8);
+  list.innerHTML = candidates.length
+    ? candidates.map((entry) => `<button class="${workTransferUi.targetId === entry.id ? 'is-selected' : ''}" type="button" data-transfer-select="${entry.id}">
+        <img src="${entry.avatar}" alt="" />
+        <span><strong>${safeText(entry.username)}</strong><small>${safeText(entry.email)}</small></span>
+        ${workTransferUi.targetId === entry.id ? '<em>已选择</em>' : ''}
+      </button>`).join('')
+    : '<div class="work-transfer-empty">没有匹配的用户</div>';
+  const target = DEMO_PERMISSION_DIRECTORY.find((entry) => entry.id === workTransferUi.targetId);
+  const note = document.querySelector('[data-transfer-note]');
+  if (note) {
+    note.textContent = target
+      ? `确认后，作品将转交给 @${target.username}，你将失去该作品的管理权限。`
+      : '转交后，你将失去该作品的管理权限，请谨慎操作。';
+  }
+  const confirm = document.querySelector('[data-transfer-confirm]');
+  if (confirm) confirm.disabled = !target;
+}
+
+function openWorkTransferDialog(work) {
+  if (profileSettingsUi?.variant === 'cards') return openSettingsDTransferDialog(work);
+  const owner = DEMO_PERMISSION_DIRECTORY.find((entry) => entry.username === work.owner) ?? {
+    username: work.owner,
+    label: work.owner,
+    email: `${work.owner}@baidu.com`,
+    avatar: `./assets/avatars/${work.owner}.jpg`,
+  };
+  openDemoModal('转交作品', `
+    <div class="work-transfer">
+      <div class="work-transfer-owner">
+        <img src="${owner.avatar}" alt="" />
+        <div><span>当前归属</span><strong>${safeText(owner.label)}</strong><small>${safeText(owner.email ?? '')}</small></div>
+      </div>
+      <div class="dialog-section">
+        <label for="workTransferSearch">转交给</label>
+        <input class="demo-input work-transfer-search" id="workTransferSearch" data-transfer-search placeholder="输入用户名搜索" autocomplete="off" />
+        <div class="work-transfer-results" data-transfer-results></div>
+      </div>
+      <p class="work-transfer-warning" data-transfer-note>转交后，你将失去该作品的管理权限，请谨慎操作。</p>
+      <div class="dialog-actions">
+        <button class="page-secondary" type="button" data-demo-close>取消</button>
+        <button class="page-primary" type="button" data-transfer-confirm disabled>确认转交</button>
+      </div>
+    </div>
+  `);
+  workTransferUi = { workId: work.id, query: '', targetId: '' };
+  renderWorkTransferResults();
+}
+
+// Plan D transfer dialog: matches the 2026-11-12 design, reuses the page input and button components.
+function openSettingsDTransferDialog(work) {
+  openDemoModal('转交作品', `
+    <div class="transfer-dialog" data-transfer-step="1">
+      <div class="transfer-step" data-transfer-panel="1">
+        <p class="transfer-desc">转接后接收人获得所选作品的管理权限，你的所有者权限将被移除。作品内容、访问链接、可见性和互动数据保持不变</p>
+        <div class="transfer-current"><span>当前作品</span><strong>${safeText(work.title)}</strong></div>
+        <div class="transfer-row">
+          <span class="transfer-label">选择接收人</span>
+          <div class="transfer-field">
+            <div class="settings-d-transfer-input-wrap" data-settings-d-transfer-input-wrap>
+              <div class="profile-settings-input-shell">
+                <input id="settingsDTransferRecipient" data-settings-d-transfer-input placeholder="输入用户名、邮箱或群组名前缀，如 zhangsan" autocomplete="off" />
+              </div>
+              <div class="profile-settings-search-results settings-d-transfer-results" data-settings-d-transfer-results hidden></div>
+            </div>
+            <div class="transfer-selected" data-settings-d-transfer-selected hidden></div>
+          </div>
+        </div>
+        <div class="transfer-actions">
+          <button class="profile-settings-cancel" type="button" data-demo-close>取消</button>
+          <button class="profile-settings-save" type="button" data-settings-d-transfer-next disabled>下一步</button>
+        </div>
+      </div>
+      <div class="transfer-step" data-transfer-panel="2" hidden>
+        <p class="transfer-desc">确认将作品转交给以下同事？转交后你将失去所有者权限，且无法撤销</p>
+        <div class="transfer-current"><span>当前作品</span><strong>${safeText(work.title)}</strong></div>
+        <div class="transfer-row">
+          <span class="transfer-label">选择接收人</span>
+          <div class="transfer-chip" data-settings-d-transfer-chip></div>
+        </div>
+        <div class="transfer-actions">
+          <button class="profile-settings-cancel" type="button" data-settings-d-transfer-back>上一步</button>
+          <button class="profile-settings-save" type="button" data-settings-d-transfer-confirm>确认转交</button>
+        </div>
+      </div>
+    </div>`);
+  const closeBtn = document.querySelector('#dynamicDemoModal .demo-dialog-close');
+  if (closeBtn) closeBtn.innerHTML = '<img src="./assets/icons/close.svg" width="20" height="20" alt="" />';
+  workTransferUi = { workId: work.id, query: '', targetId: '' };
+}
+
+function setSettingsDTransferStep(step) {
+  const dialog = document.querySelector('.transfer-dialog');
+  if (!dialog) return;
+  dialog.dataset.transferStep = String(step);
+  dialog.querySelectorAll('[data-transfer-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.transferPanel !== String(step);
+  });
+  if (String(step) === '1') window.setTimeout(() => document.querySelector('[data-settings-d-transfer-input]')?.focus(), 0);
+}
+
+function selectSettingsDTransferRecipient(entry) {
+  if (!workTransferUi || !entry) return;
+  workTransferUi.targetId = entry.id;
+  const chip = document.querySelector('[data-settings-d-transfer-chip]');
+  if (chip) chip.innerHTML = `<span class="profile-settings-grant-chip"><img src="${entry.avatar}" alt="" /><span>${safeText(entry.username)}</span></span>`;
+  const next = document.querySelector('[data-settings-d-transfer-next]');
+  if (next) next.disabled = false;
+  const inline = document.querySelector('[data-settings-d-transfer-selected]');
+  if (inline) {
+    inline.innerHTML = profilePermissionChipMarkup(entry, 0, 'data-settings-d-transfer-clear');
+    inline.hidden = false;
+  }
+  const wrap = document.querySelector('[data-settings-d-transfer-input-wrap]');
+  if (wrap) wrap.hidden = true;
+  const input = document.querySelector('[data-settings-d-transfer-input]');
+  if (input) input.value = '';
+  const results = document.querySelector('[data-settings-d-transfer-results]');
+  if (results) {
+    results.hidden = true;
+    results.innerHTML = '';
+  }
+}
+
+function settingsDTransferCandidates(query) {
+  const work = findDemoWork(workTransferUi?.workId);
+  const value = String(query ?? '').trim().toLocaleLowerCase('zh-CN');
+  if (!work || !value) return [];
+  return DEMO_PERMISSION_USERS
+    .filter((entry) => entry.username && entry.username !== work.owner)
+    .filter((entry) => `${entry.username} ${entry.email}`.toLocaleLowerCase('zh-CN').includes(value))
+    .slice(0, 8);
+}
+
+function renderSettingsDTransferResults(query) {
+  const results = document.querySelector('[data-settings-d-transfer-results]');
+  if (!results) return;
+  const entries = settingsDTransferCandidates(query);
+  if (!String(query ?? '').trim()) {
+    results.hidden = true;
+    results.innerHTML = '';
+    return;
+  }
+  results.innerHTML = entries.length
+    ? `<div class="profile-settings-search-list">${entries.map((entry) => profilePermissionSearchResultMarkup(entry, false, 'data-settings-d-transfer-pick')).join('')}</div>`
+    : '<div class="profile-settings-search-empty"><img src="./assets/home/popo-avatar.svg" alt="" /><span>暂未找到相关用户</span></div>';
+  results.hidden = false;
+}
+
+function confirmSettingsDTransferRecipient() {
+  if (!workTransferUi) return;
+  const input = document.querySelector('[data-settings-d-transfer-input]');
+  const [match] = settingsDTransferCandidates(input?.value);
+  selectSettingsDTransferRecipient(match);
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || !event.target.matches('[data-settings-d-transfer-input]')) return;
+  event.preventDefault();
+  confirmSettingsDTransferRecipient();
+});
+
+function clearSettingsDTransferRecipient() {
+  if (!workTransferUi) return;
+  workTransferUi.targetId = '';
+  const inline = document.querySelector('[data-settings-d-transfer-selected]');
+  if (inline) {
+    inline.hidden = true;
+    inline.innerHTML = '';
+  }
+  const wrap = document.querySelector('[data-settings-d-transfer-input-wrap]');
+  if (wrap) wrap.hidden = false;
+  const input = document.querySelector('[data-settings-d-transfer-input]');
+  if (input) {
+    input.value = '';
+    input.focus();
+  }
+  const next = document.querySelector('[data-settings-d-transfer-next]');
+  if (next) next.disabled = true;
+  const chip = document.querySelector('[data-settings-d-transfer-chip]');
+  if (chip) chip.innerHTML = '';
+}
+
+function performSettingsDTransfer() {
+  if (!workTransferUi?.targetId) return;
+  const work = findDemoWork(workTransferUi.workId);
+  const target = DEMO_PERMISSION_DIRECTORY.find((entry) => entry.id === workTransferUi.targetId);
+  if (!work || !target) return;
+  work.owner = target.username;
+  closeDemoModal();
+  navigateRoute('/profile');
+  showToast(`作品已转交给 @${target.username}`);
 }
 
 function openProfileDeleteConfirm(work) {
   document.querySelector('#dynamicDemoModal')?.remove();
-  profileSettingsUi = null;
   const modal = document.createElement('div');
   modal.id = 'dynamicDemoModal';
   modal.className = 'demo-modal-backdrop profile-delete-confirm-backdrop';
@@ -1355,6 +2086,12 @@ function openProfileDeleteConfirm(work) {
 }
 
 function syncProfileSettingsPresentation(work) {
+  const context = document.querySelector('[data-work-settings-page] .work-settings-context');
+  if (context) {
+    context.textContent = work.title;
+    context.title = work.title;
+    document.title = `设置 · ${work.title} · popo`;
+  }
   const card = [...document.querySelectorAll('[data-profile-work]')].find((item) => item.dataset.profileWork === work.id);
   if (card) card.outerHTML = profileCardMarkup(work);
   const preview = document.querySelector('[data-profile-settings-preview]');
@@ -1364,7 +2101,6 @@ function syncProfileSettingsPresentation(work) {
 function renderProfileSettingsTagList(work) {
   const list = document.querySelector('[data-settings-tag-list]');
   if (list) list.innerHTML = profileSettingsTagListMarkup(work);
-  window.requestAnimationFrame(syncProfileSettingsScrollIndicator);
 }
 
 function profileSettingsTagSuggestions(query, work = findDemoWork(profileSettingsUi?.workId)) {
@@ -1430,9 +2166,9 @@ function profilePermissionSearchResults() {
   return profileSettingsUi.searchTab === 'group' ? groupResults : userResults;
 }
 
-function profilePermissionSearchResultMarkup(entry, selected) {
+function profilePermissionSearchResultMarkup(entry, selected, actionAttribute = 'data-settings-select-grant') {
   const meta = entry.type === 'group' ? `(${entry.members}人)` : entry.email;
-  return `<button class="profile-settings-search-result${selected ? ' is-selected' : ''}" type="button" data-settings-select-grant="${entry.id}" ${selected ? 'disabled' : ''}>
+  return `<button class="profile-settings-search-result${selected ? ' is-selected' : ''}" type="button" ${actionAttribute}="${entry.id}" ${selected ? 'disabled' : ''}>
     <span><img src="${entry.avatar}" alt="" /><strong>${safeText(entry.type === 'group' ? entry.label : entry.username)}</strong><small>${safeText(meta)}</small></span>
     ${selected ? '<em>已添加</em>' : ''}
   </button>`;
@@ -1449,19 +2185,88 @@ function renderProfilePermissionSearchResults() {
     return;
   }
   const entries = profilePermissionSearchResults();
+  const selectedGrants = profileSettingsUi.permissionDraft.grants;
   results.innerHTML = `<div class="profile-settings-search-tabs">
       <button class="${profileSettingsUi.searchTab === 'user' ? 'active' : ''}" type="button" data-settings-search-tab="user">用户</button>
       <button class="${profileSettingsUi.searchTab === 'group' ? 'active' : ''}" type="button" data-settings-search-tab="group">群组</button>
     </div>
     <div class="profile-settings-search-list">
-      ${entries.length ? entries.map((entry) => profilePermissionSearchResultMarkup(entry, work.grants.includes(entry.id))).join('') : `<div class="profile-settings-search-empty"><img src="./assets/home/popo-avatar.svg" alt="" /><span>暂未找到相关${profileSettingsUi.searchTab === 'group' ? '群组' : '用户'}</span></div>`}
+      ${entries.length ? entries.map((entry) => profilePermissionSearchResultMarkup(entry, selectedGrants.includes(entry.id))).join('') : `<div class="profile-settings-search-empty"><img src="./assets/home/popo-avatar.svg" alt="" /><span>暂未找到相关${profileSettingsUi.searchTab === 'group' ? '群组' : '用户'}</span></div>`}
     </div>`;
   results.hidden = false;
 }
 
-function renderProfileGrantList(work) {
+function renderProfileGrantList() {
   const list = document.querySelector('[data-settings-grant-list]');
-  if (list) list.innerHTML = work.grants.map((id, index) => profilePermissionChipMarkup(profilePermissionEntry(id), index)).join('') || '<span class="profile-settings-empty-note">暂未添加授权对象</span>';
+  const grants = profileSettingsUi?.permissionDraft?.grants ?? [];
+  if (list) list.innerHTML = grants.map((id, index) => profilePermissionChipMarkup(profilePermissionEntry(id), index)).join('') || '<span class="profile-settings-empty-note">暂未添加授权对象</span>';
+}
+
+function renderWorkCollaboratorResults() {
+  const results = document.querySelector('[data-settings-collaborator-results]');
+  if (!results || !profileSettingsUi) return;
+  const query = profileSettingsUi.collaboratorQuery.trim().toLocaleLowerCase('zh-CN');
+  if (!query) {
+    results.hidden = true;
+    results.innerHTML = '';
+    return;
+  }
+  const selected = profileSettingsUi.permissionDraft.collaborators;
+  const entries = DEMO_PERMISSION_DIRECTORY
+    .filter((entry) => `${entry.label} ${entry.username ?? ''} ${entry.email ?? ''}`.toLocaleLowerCase('zh-CN').includes(query))
+    .slice(0, 8);
+  results.innerHTML = entries.length
+    ? `<div class="profile-settings-search-list">${entries.map((entry) => profilePermissionSearchResultMarkup(entry, selected.includes(entry.id), 'data-settings-select-collaborator')).join('')}</div>`
+    : '<div class="profile-settings-search-empty"><img src="./assets/home/popo-avatar.svg" alt="" /><span>暂未找到相关用户或群组</span></div>';
+  results.hidden = false;
+}
+
+function renderWorkCollaboratorList() {
+  const list = document.querySelector('[data-settings-collaborator-list]');
+  if (!list || !profileSettingsUi) return;
+  const collaborators = profileSettingsUi.permissionDraft.collaborators;
+  list.innerHTML = collaborators.map((id, index) => profilePermissionChipMarkup(profilePermissionEntry(id), index, 'data-settings-remove-collaborator')).join('');
+  list.hidden = !list.childElementCount;
+}
+
+function isWorkSettingsDirty() {
+  const work = findDemoWork(profileSettingsUi?.workId);
+  if (!work) return false;
+  if (profileSettingsUi.layout === 'single') return Object.values(settingsCSectionDirty()).some(Boolean);
+  const permission = profileSettingsUi.permissionDraft;
+  const advanced = profileSettingsUi.advancedDraft;
+  const sameList = (left, right) => [...left].sort().join('|') === [...right].sort().join('|');
+  const permissionDirty = permission.visibility !== work.visibility
+    || permission.allowDownload !== (work.allowDownload !== false)
+    || permission.allowCollaboration !== (work.allowCollaboration === true)
+    || !sameList(permission.grants, work.grants ?? [])
+    || !sameList(permission.collaborators, work.collaborators ?? []);
+  const advancedDirty = advanced.toolbarHidden !== (work.toolbarHidden === true)
+    || advanced.proxyConfig !== (work.proxyConfig ?? '');
+  return permissionDirty || advancedDirty;
+}
+
+function workSettingsBackRoute() {
+  if (workSettingsEntryRoute) return workSettingsEntryRoute;
+  const work = findDemoWork(profileSettingsUi?.workId);
+  return work ? `/works/${work.id}` : '/profile';
+}
+
+function requestSettingsLeave() {
+  if (profileSettingsUi?.layout === 'single' && isWorkSettingsDirty()) {
+    openSettingsCChoice('修改尚未保存，确认离开设置？', {
+      discardLabel: '离开',
+      discardAttribute: 'data-settings-c-discard-leave',
+      saveLabel: '保存并离开',
+      saveAttribute: 'data-settings-c-save-leave',
+    });
+    return;
+  }
+  if (profileSettingsUi && isWorkSettingsDirty()) {
+    openDemoConfirm('修改尚未保存，确认离开设置？', { cancelLabel: '继续编辑', confirmLabel: '离开', confirmAttribute: 'data-confirm-leave-settings' });
+    return;
+  }
+  navigateRoute(workSettingsBackRoute());
 }
 
 function validateProfileProxyFormat(value) {
@@ -1497,9 +2302,20 @@ function validateProfileProxyFormat(value) {
 function renderRoute() {
   cleanupDemoAnchorCommentUi();
   const route = currentRoute();
+  // Plans A and B are retired: every old settings link lands on Plan D.
+  const legacySettings = route.match(/^\/works\/([^/]+)\/settings(?:-b)?$/);
+  if (legacySettings) {
+    window.location.replace(`#/works/${legacySettings[1]}/settings-d`);
+    return;
+  }
+  const isWorkSettingsRoute = /^\/works\/[^/]+\/settings(?:-[bcd])?$/.test(route);
   const shouldRestoreHomeScroll = route === '/'
     && /^\/works\/[^/]+$/.test(lastRenderedRoute ?? '');
   closeDemoModal();
+  if (!isWorkSettingsRoute) {
+    profileSettingsUi = null;
+    workSettingsEntryRoute = '';
+  }
   document.querySelectorAll('.modal-backdrop').forEach((modal) => {
     modal.hidden = true;
   });
@@ -1522,6 +2338,14 @@ function renderRoute() {
     routePage.hidden = false;
     routePage.innerHTML = routeMarkup(route);
     if (route === '/profile') requestAnimationFrame(initProfileVisibilityIndicator);
+    if (isWorkSettingsRoute && pendingWorkSettingsFocus) {
+      const focusSelector = pendingWorkSettingsFocus === 'tags' ? '[data-settings-tag-input]' : '';
+      pendingWorkSettingsFocus = '';
+      if (focusSelector) {
+        routePage.querySelector(focusSelector)?.focus();
+        window.setTimeout(() => routePage.querySelector(focusSelector)?.focus(), 50);
+      }
+    }
   }
 
   if (!shouldRestoreHomeScroll) window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1535,6 +2359,18 @@ function routeMarkup(route) {
   if (route === '/works/proxy-setup') return proxySetupMarkup();
   if (route === '/admin') return adminMarkup();
   if (route === '/admin/announcements') return announcementsMarkup();
+
+  const settingsDMatch = route.match(/^\/works\/([^/]+)\/settings-d$/);
+  if (settingsDMatch) return workSettingsMarkup(settingsDMatch[1], { layout: 'single', variant: 'cards' });
+
+  const settingsCMatch = route.match(/^\/works\/([^/]+)\/settings-c$/);
+  if (settingsCMatch) return workSettingsMarkup(settingsCMatch[1], { layout: 'single' });
+
+  const settingsBMatch = route.match(/^\/works\/([^/]+)\/settings-b$/);
+  if (settingsBMatch) return workSettingsMarkup(settingsBMatch[1], { layout: 'centered' });
+
+  const settingsMatch = route.match(/^\/works\/([^/]+)\/settings$/);
+  if (settingsMatch) return workSettingsMarkup(settingsMatch[1]);
 
   const versionsMatch = route.match(/^\/works\/([^/]+)\/versions$/);
   if (versionsMatch) return versionsMarkup(versionsMatch[1]);
@@ -1588,7 +2424,7 @@ function profileCardMarkup(work, { editable = true } = {}) {
               <div class="profile-work-card-stats"><span class="profile-work-card-stat"><img src="./assets/icons/bubble-like.svg" alt="" />${likeCount}</span><span class="profile-work-card-stat"><img src="./assets/icons/view.svg" alt="" />${work.viewCount}</span></div>
               <span class="profile-work-card-updated-date">发布于 ${formatPublishedDate(work.onlineAt)}</span>
             </div>
-            ${editable ? `<div class="profile-work-card-desktop-actions"><button type="button" data-route="/works/${work.id}/versions">版本</button><button class="danger" type="button" data-profile-action="delete" data-id="${work.id}">删除</button><button type="button" data-profile-action="permission" data-id="${work.id}">权限</button><button type="button" data-profile-action="share" data-id="${work.id}">分享</button></div>` : ''}
+            ${editable ? `<div class="profile-work-card-desktop-actions"><button type="button" data-route="/works/${work.id}/versions">版本</button><button type="button" data-profile-action="settings" data-id="${work.id}">设置</button><button type="button" data-profile-action="share" data-id="${work.id}">分享</button><button class="danger" type="button" data-profile-action="delete" data-id="${work.id}">删除</button></div>` : ''}
           </div>
         </div>
       </div>
@@ -1705,18 +2541,16 @@ function openProfileAction(action, id) {
     return;
   }
 
-  if (action === 'settings') {
-    openProfileSettingsModal(work, 'basic');
-    return;
-  }
-
-  if (action === 'permission') {
-    openProfileSettingsModal(work, 'permission');
+  if (action === 'settings' || action === 'permission') {
+    workSettingsEntryRoute = currentRoute();
+    navigateRoute(`/works/${work.id}/settings-d`);
     return;
   }
 
   if (action === 'tags') {
-    openProfileSettingsModal(work, 'basic', { focusTags: true });
+    workSettingsEntryRoute = currentRoute();
+    pendingWorkSettingsFocus = 'tags';
+    navigateRoute(`/works/${work.id}/settings-d`);
     return;
   }
 
@@ -1751,7 +2585,7 @@ function worksTableRow(work) {
     <td class="title-cell">${safeText(work.title)}<br /><small style="color:#90918e;font-weight:400">${safeText(work.owner)} · ${work.onlineAt}</small></td>
     <td><span class="visibility-pill ${work.visibility}">${visibilityLabel(work.visibility)}</span></td>
     <td>${work.viewCount}</td><td>${work.likes} 赞 · ${work.shareCount} 分享</td>
-    <td><div class="table-actions"><button type="button" data-route="/works/${work.id}">预览</button><button type="button" data-route="/works/${work.id}/versions">版本</button><button type="button" data-profile-action="permission" data-id="${work.id}">权限</button></div></td>
+    <td><div class="table-actions"><button type="button" data-route="/works/${work.id}">预览</button><button type="button" data-route="/works/${work.id}/versions">版本</button><button type="button" data-profile-action="settings" data-id="${work.id}">设置</button></div></td>
   </tr>`;
 }
 
@@ -1935,7 +2769,7 @@ function workToolbarMarkup(work, { liked, count, commentCount, theme }) {
       <div class="pop-widget-avatar"><button type="button" data-route="/profile/${safeText(work.owner)}"><img src="./assets/avatars/${work.owner}.jpg" alt="${safeText(work.owner)}" /></button><span title="${safeText(work.owner)}">${safeText(work.owner)}</span></div>
       <div class="pop-widget-buttons">
         <button class="pop-widget-btn pop-widget-comment" type="button" data-widget-comments data-active="false" aria-label="评论" aria-pressed="false">${toolbarHoverBubblesMarkup()}${toolbarMotionIconMarkup('comment', theme)}<span class="pop-widget-badge" data-comment-count>${commentCount > 99 ? '99+' : commentCount}</span></button>
-        <div class="pop-widget-share-wrap"><button class="pop-widget-btn pop-widget-share" type="button" data-widget-share data-active="false" aria-label="分享" aria-pressed="false">${toolbarHoverBubblesMarkup()}${toolbarMotionIconMarkup('share', theme)}</button><div class="pop-widget-share-menu" hidden><button type="button" data-widget-copy="${work.id}"><span>⌁</span>复制链接</button><button type="button" data-widget-infoflow><img src="./assets/sidebar/icon-infoflow.png" alt="" />分享到如流</button></div></div>
+        <div class="pop-widget-share-wrap"><button class="pop-widget-btn pop-widget-share" type="button" data-widget-share data-active="false" aria-label="分享" aria-pressed="false">${toolbarHoverBubblesMarkup()}${toolbarMotionIconMarkup('share', theme)}</button><div class="pop-widget-share-menu" hidden><button type="button" data-widget-copy="${work.id}"><img src="./assets/sidebar/icon-link.svg" alt="" />复制链接</button><button type="button" data-widget-infoflow><img src="./assets/sidebar/icon-infoflow.png" alt="" />分享到如流</button></div></div>
         <button class="pop-widget-btn pop-widget-like ${liked ? 'liked' : ''}" type="button" data-widget-like="${work.id}" data-active="${liked}" aria-label="点赞" aria-pressed="${liked}">${toolbarHoverBubblesMarkup()}${toolbarMotionIconMarkup('like', theme)}<span class="pop-widget-badge" data-widget-like-count>${count}</span></button>
       </div>
       <div class="pop-widget-divider"></div>
@@ -1951,10 +2785,7 @@ function workCommentsMarkup(work, total) {
   const showTabs = anchorComments.length > 0;
   const activeTab = showTabs ? demoCommentUi.tab : 'work';
   return `<div class="pop-c-confirm-mask" data-comment-confirm hidden>
-    <div class="pop-c-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="commentDeleteTitle" data-comment-confirm-card>
-      <div class="pop-c-confirm-head"><img class="pop-c-confirm-icon" src="./assets/sidebar/icon-warning.svg" width="20" height="20" alt="" /><span class="pop-c-confirm-title" id="commentDeleteTitle">确认删除此评论？</span></div>
-      <div class="pop-c-confirm-foot"><button class="pop-c-confirm-cancel" type="button" data-comment-delete-cancel>取消</button><button class="pop-c-confirm-ok" type="button" data-comment-delete-confirm>确认</button></div>
-    </div>
+    ${demoConfirmCardMarkup({ title: '确认删除此评论？', titleId: 'commentDeleteTitle', cancelAttribute: 'data-comment-delete-cancel', confirmAttribute: 'data-comment-delete-confirm', cardAttribute: 'data-comment-confirm-card' })}
   </div>
   <aside class="work-comments-drawer" data-comments-drawer data-open="false" hidden>
     <img class="pop-c-logo" src="./assets/sidebar/comment-logo.png" alt="" aria-hidden="true" />
@@ -2997,10 +3828,135 @@ document.addEventListener('click', async (event) => {
     renderProfileSettingsPanel();
     return;
   }
+  const settingsCJump = event.target.closest('[data-settings-c-jump]');
+  if (settingsCJump) {
+    scrollToSettingsCSection(settingsCJump.dataset.settingsCJump);
+    return;
+  }
+  const settingsCMore = event.target.closest('[data-settings-c-more]');
+  const settingsCMenu = document.querySelector('[data-settings-c-more-menu]');
+  if (settingsCMenu && !event.target.closest('[data-settings-c-more-menu]')) {
+    const open = Boolean(settingsCMore) && settingsCMenu.hidden;
+    settingsCMenu.hidden = !open;
+    document.querySelector('[data-settings-c-more]')?.setAttribute('aria-expanded', String(open));
+    if (settingsCMore) return;
+  }
+  if (event.target.closest('[data-settings-c-save]') && profileSettingsUi) {
+    requestSettingsCSave();
+    return;
+  }
+  if (event.target.closest('[data-settings-c-save-leave]') && profileSettingsUi) {
+    requestSettingsCSave('leave');
+    return;
+  }
+  if (event.target.closest('[data-settings-c-save-transfer]') && profileSettingsUi) {
+    requestSettingsCSave('transfer');
+    return;
+  }
+  if (event.target.closest('[data-settings-c-risk-ok]') && profileSettingsUi) {
+    requestSettingsCSave(profileSettingsUi.pendingThen ?? '', { riskConfirmed: true });
+    return;
+  }
+  if (event.target.closest('[data-settings-c-discard-leave]')) {
+    restoreSettingsCBasic();
+    closeDemoModal();
+    navigateRoute(workSettingsBackRoute());
+    return;
+  }
+  if (event.target.closest('[data-settings-c-discard-transfer]') && profileSettingsUi) {
+    restoreSettingsCBasic();
+    const work = findDemoWork(profileSettingsUi.workId);
+    refreshDynamicRoute();
+    if (work) openWorkTransferDialog(work);
+    return;
+  }
+  if (event.target.closest('[data-settings-c-transfer]') && profileSettingsUi) {
+    if (settingsCMenu) settingsCMenu.hidden = true;
+    const work = findDemoWork(profileSettingsUi.workId);
+    if (work) openWorkTransferDialog(work);
+    return;
+  }
+  if (event.target.closest('[data-settings-c-delete]') && profileSettingsUi) {
+    if (settingsCMenu) settingsCMenu.hidden = true;
+    const work = findDemoWork(profileSettingsUi.workId);
+    if (work) openSettingsCDeleteConfirm(work);
+    return;
+  }
+  if (event.target.closest('[data-settings-back]')) {
+    requestSettingsLeave();
+    return;
+  }
+  if (event.target.closest('[data-confirm-leave-settings]')) {
+    restoreSettingsCBasic();
+    closeDemoModal();
+    navigateRoute(workSettingsBackRoute());
+    return;
+  }
+  if (event.target.closest('[data-proxy-help]')) {
+    const example = `{
+  "version": 1,
+  "services": {
+    "api": "https://example.baidu-int.com"
+  },
+  "routes": [
+    { "from": "/api", "to": "api" }
+  ]
+}`;
+    openDemoModal('代理配置说明', `<div class="dialog-section"><p class="page-subtitle">按 JSON 填写转发规则，用于把作品内的接口请求代理到指定服务；留空表示不启用代理。</p><pre class="work-settings-proxy-help-code"><code>${safeText(example)}</code></pre></div><div class="dialog-actions"><button class="page-primary" type="button" data-demo-close>知道了</button></div>`);
+    return;
+  }
+  if (event.target.closest('[data-collaborator-help]')) {
+    openDemoModal('协作者权限说明', `<div class="dialog-section"><p class="page-subtitle">协作者可以参与作品维护，但权限范围小于作品所有者。</p><ul class="work-settings-help-list"><li><strong>可以：</strong>编辑作品内容、维护可见人名单。</li><li><strong>不可以：</strong>修改可见性档位、高级设置，以及转交或删除作品。</li></ul></div><div class="dialog-actions"><button class="page-primary" type="button" data-demo-close>知道了</button></div>`);
+    return;
+  }
   const deleteWorkRequest = event.target.closest('[data-profile-delete-request]');
   if (deleteWorkRequest) {
     const work = findDemoWork(deleteWorkRequest.dataset.profileDeleteRequest);
     if (work) openProfileDeleteConfirm(work);
+    return;
+  }
+  const transferWork = event.target.closest('[data-transfer-work]');
+  if (transferWork) {
+    const work = findDemoWork(transferWork.dataset.transferWork);
+    if (work) openWorkTransferDialog(work);
+    return;
+  }
+  const transferSelect = event.target.closest('[data-transfer-select]');
+  if (transferSelect && workTransferUi) {
+    workTransferUi.targetId = transferSelect.dataset.transferSelect;
+    renderWorkTransferResults();
+    return;
+  }
+  if (event.target.closest('[data-settings-d-transfer-clear]') && workTransferUi) {
+    clearSettingsDTransferRecipient();
+    return;
+  }
+  const transferPick = event.target.closest('[data-settings-d-transfer-pick]');
+  if (transferPick && workTransferUi) {
+    selectSettingsDTransferRecipient(DEMO_PERMISSION_DIRECTORY.find((entry) => entry.id === transferPick.dataset.settingsDTransferPick));
+    return;
+  }
+  if (event.target.closest('[data-settings-d-transfer-next]') && workTransferUi) {
+    if (workTransferUi.targetId) setSettingsDTransferStep(2);
+    return;
+  }
+  if (event.target.closest('[data-settings-d-transfer-back]')) {
+    setSettingsDTransferStep(1);
+    return;
+  }
+  if (event.target.closest('[data-settings-d-transfer-confirm]') && workTransferUi) {
+    performSettingsDTransfer();
+    return;
+  }
+  if (event.target.closest('[data-transfer-confirm]') && workTransferUi) {
+    const work = findDemoWork(workTransferUi.workId);
+    const target = DEMO_PERMISSION_DIRECTORY.find((entry) => entry.id === workTransferUi.targetId);
+    if (work && target) {
+      work.owner = target.username;
+      closeDemoModal();
+      navigateRoute('/profile');
+      showToast(`作品已转交给 @${target.username}`);
+    }
     return;
   }
   const tagSuggestion = event.target.closest('[data-settings-tag-suggestion]');
@@ -3030,22 +3986,65 @@ document.addEventListener('click', async (event) => {
   }
   const selectSettingsGrant = event.target.closest('[data-settings-select-grant]');
   if (selectSettingsGrant && profileSettingsUi) {
-    const work = findDemoWork(profileSettingsUi.workId);
-    if (work && !work.grants.includes(selectSettingsGrant.dataset.settingsSelectGrant)) {
-      work.grants.push(selectSettingsGrant.dataset.settingsSelectGrant);
-      renderProfileGrantList(work);
+    const grants = profileSettingsUi.permissionDraft.grants;
+    const entryId = selectSettingsGrant.dataset.settingsSelectGrant;
+    if (!grants.includes(entryId)) {
+      grants.push(entryId);
+      renderProfileGrantList();
       renderProfilePermissionSearchResults();
     }
     return;
   }
   const removeSettingsGrant = event.target.closest('[data-settings-remove-grant]');
   if (removeSettingsGrant && profileSettingsUi) {
-    const work = findDemoWork(profileSettingsUi.workId);
-    if (work) {
-      work.grants.splice(Number(removeSettingsGrant.dataset.settingsRemoveGrant), 1);
-      renderProfileGrantList(work);
-      renderProfilePermissionSearchResults();
+    profileSettingsUi.permissionDraft.grants.splice(Number(removeSettingsGrant.dataset.settingsRemoveGrant), 1);
+    renderProfileGrantList();
+    renderProfilePermissionSearchResults();
+    return;
+  }
+  const selectCollaborator = event.target.closest('[data-settings-select-collaborator]');
+  if (selectCollaborator && profileSettingsUi) {
+    const collaborators = profileSettingsUi.permissionDraft.collaborators;
+    const entryId = selectCollaborator.dataset.settingsSelectCollaborator;
+    if (!collaborators.includes(entryId)) {
+      collaborators.push(entryId);
+      profileSettingsUi.collaboratorQuery = '';
+      const input = document.querySelector('[data-settings-collaborator-search]');
+      if (input) input.value = '';
+      renderWorkCollaboratorList();
+      renderWorkCollaboratorResults();
     }
+    return;
+  }
+  const removeCollaborator = event.target.closest('[data-settings-remove-collaborator]');
+  if (removeCollaborator && profileSettingsUi) {
+    profileSettingsUi.permissionDraft.collaborators.splice(Number(removeCollaborator.dataset.settingsRemoveCollaborator), 1);
+    renderWorkCollaboratorList();
+    renderWorkCollaboratorResults();
+    return;
+  }
+  const copyCollaborationLink = event.target.closest('[data-copy-collaboration-link]');
+  if (copyCollaborationLink) {
+    const work = findDemoWork(copyCollaborationLink.dataset.copyCollaborationLink);
+    if (work) await copyDemoText(`打开泡泡作品《${work.title}》接力编辑：https://${work.slug}.popo.baidu-int.com?collab=1`, '邀请链接已复制');
+    return;
+  }
+  if (event.target.closest('[data-settings-save-permission]') && profileSettingsUi) {
+    const work = findDemoWork(profileSettingsUi.workId);
+    if (!work) return;
+    const draft = profileSettingsUi.permissionDraft;
+    work.visibility = draft.visibility;
+    work.grants = [...draft.grants];
+    work.allowDownload = draft.allowDownload;
+    work.allowCollaboration = draft.allowCollaboration;
+    work.collaborators = [...draft.collaborators];
+    syncProfileSettingsPresentation(work);
+    navigateRoute(workSettingsBackRoute());
+    showToast('权限设置已保存');
+    return;
+  }
+  if (event.target.closest('[data-settings-cancel-permission]')) {
+    requestSettingsLeave();
     return;
   }
   if (event.target.closest('[data-settings-save-advanced]') && profileSettingsUi) {
@@ -3061,11 +4060,19 @@ document.addEventListener('click', async (event) => {
     if (error || !work) return;
     work.toolbarHidden = profileSettingsUi.advancedDraft.toolbarHidden;
     work.proxyConfig = profileSettingsUi.advancedDraft.proxyConfig;
-    closeDemoModal();
+    navigateRoute(workSettingsBackRoute());
     showToast('高级设置已保存');
     return;
   }
+  if (event.target.closest('[data-settings-cancel-advanced]')) {
+    requestSettingsLeave();
+    return;
+  }
 
+  if (!event.target.closest('.settings-d-transfer-input-wrap')) {
+    const transferResults = document.querySelector('[data-settings-d-transfer-results]');
+    if (transferResults) transferResults.hidden = true;
+  }
   if (!event.target.closest('.profile-settings-tag-composer')) {
     const suggestions = document.querySelector('[data-settings-tag-suggestions]');
     if (suggestions) suggestions.hidden = true;
@@ -3325,9 +4332,11 @@ document.addEventListener('click', async (event) => {
   }
   const confirmDelete = event.target.closest('[data-confirm-delete]');
   if (confirmDelete) {
+    const wasSettingsPage = /^\/works\/[^/]+\/settings(?:-[bcd])?$/.test(currentRoute());
     findDemoWork(confirmDelete.dataset.confirmDelete).deleted = true;
     closeDemoModal();
-    refreshDynamicRoute();
+    if (wasSettingsPage) navigateRoute(workSettingsEntryRoute || '/profile');
+    else refreshDynamicRoute();
     showToast('作品已从 demo 移除');
     return;
   }
@@ -3366,7 +4375,7 @@ document.addEventListener('click', async (event) => {
   if (event.target.closest('[data-create-work-submit]')) {
     const title = document.querySelector('#createWorkTitle').value.trim();
     if (!title) return;
-    demoWorks.unshift({ id: `local-${Date.now()}`, coverId: '7188', title, owner: demoUser.username, likes: 0, category: 'personal', visibility: document.querySelector('#createWorkVisibility').value, tags: ['新作品'], grants: [], toolbarHidden: false, proxyConfig: DEMO_DEFAULT_PROXY_CONFIG, shareCount: 0, viewCount: 0, onlineAt: '2026-08-08', slug: `local-${Date.now()}`, deleted: false });
+    demoWorks.unshift({ id: `local-${Date.now()}`, coverId: '7188', title, summary: '', owner: demoUser.username, likes: 0, category: 'personal', visibility: document.querySelector('#createWorkVisibility').value, tags: ['新作品'], grants: [], toolbarHidden: false, allowDownload: true, allowCollaboration: false, collaborators: [], proxyConfig: DEMO_DEFAULT_PROXY_CONFIG, shareCount: 0, viewCount: 0, onlineAt: '2026-08-08', slug: `local-${Date.now()}`, deleted: false });
     closeDemoModal();
     refreshDynamicRoute();
     showToast('本地作品已创建');
@@ -3534,11 +4543,31 @@ function addAdminFromInputs(usernameSelector, noteSelector) {
 }
 
 document.addEventListener('change', (event) => {
+  const switchInput = event.target.closest?.('.profile-settings-switch input');
+  if (switchInput && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const track = switchInput.nextElementSibling;
+    if (track) {
+      track.classList.remove('is-toggling');
+      void track.offsetWidth;
+      track.classList.add('is-toggling');
+      window.setTimeout(() => track.classList.remove('is-toggling'), 280);
+    }
+  }
   if (event.target.matches('[data-settings-visibility]') && profileSettingsUi) {
-    const work = findDemoWork(profileSettingsUi.workId);
-    if (!work) return;
-    work.visibility = event.target.value;
-    syncProfileSettingsPresentation(work);
+    profileSettingsUi.permissionDraft.visibility = event.target.value;
+    renderProfileSettingsPanel();
+    return;
+  }
+  if (event.target.matches('[data-settings-auto-share]') && profileSettingsUi) {
+    profileSettingsUi.permissionDraft.autoShareAuthorize = event.target.checked;
+    return;
+  }
+  if (event.target.matches('[data-settings-allow-download]') && profileSettingsUi) {
+    profileSettingsUi.permissionDraft.allowDownload = event.target.checked;
+    return;
+  }
+  if (event.target.matches('[data-settings-allow-collaboration]') && profileSettingsUi) {
+    profileSettingsUi.permissionDraft.allowCollaboration = event.target.checked;
     renderProfileSettingsPanel();
     return;
   }
@@ -3567,6 +4596,19 @@ document.addEventListener('input', (event) => {
     syncProfileSettingsPresentation(work);
     return;
   }
+  if (event.target.matches('[data-settings-summary]') && profileSettingsUi) {
+    const work = findDemoWork(profileSettingsUi.workId);
+    if (!work) return;
+    work.summary = event.target.value;
+    const count = document.querySelector('[data-settings-summary-count]');
+    if (count) count.textContent = `${event.target.value.length}/100`;
+    syncProfileSettingsPresentation(work);
+    return;
+  }
+  if (event.target.matches('[data-settings-d-transfer-input]')) {
+    renderSettingsDTransferResults(event.target.value);
+    return;
+  }
   if (event.target.matches('[data-settings-tag-input]')) {
     renderProfileTagSuggestions(event.target);
     return;
@@ -3574,6 +4616,16 @@ document.addEventListener('input', (event) => {
   if (event.target.matches('[data-settings-grant-search]') && profileSettingsUi) {
     profileSettingsUi.searchQuery = event.target.value;
     renderProfilePermissionSearchResults();
+    return;
+  }
+  if (event.target.matches('[data-settings-collaborator-search]') && profileSettingsUi) {
+    profileSettingsUi.collaboratorQuery = event.target.value;
+    renderWorkCollaboratorResults();
+    return;
+  }
+  if (event.target.matches('[data-transfer-search]') && workTransferUi) {
+    workTransferUi.query = event.target.value;
+    renderWorkTransferResults();
     return;
   }
   if (event.target.matches('[data-settings-proxy-draft]') && profileSettingsUi) {
@@ -3598,6 +4650,7 @@ document.addEventListener('input', (event) => {
 document.addEventListener('focusin', (event) => {
   if (event.target.matches('[data-settings-tag-input]')) renderProfileTagSuggestions(event.target);
   if (event.target.matches('[data-settings-grant-search]') && event.target.value.trim()) renderProfilePermissionSearchResults();
+  if (event.target.matches('[data-settings-collaborator-search]') && event.target.value.trim()) renderWorkCollaboratorResults();
   if (event.target.matches('[data-comment-input]')) {
     event.target.closest('[data-comment-composer]').classList.remove('collapsed');
   }
@@ -3695,3 +4748,23 @@ window.addEventListener('message', (event) => {
 });
 
 renderRoute();
+
+// Plan C: keep the save button, dirty dots and error dots in step with every edit.
+['input', 'change', 'click'].forEach((type) => {
+  document.addEventListener(type, (event) => {
+    if (profileSettingsUi?.layout !== 'single') return;
+    const errors = profileSettingsUi.errors;
+    if (errors && type === 'input') {
+      if (event.target.matches('[data-settings-title]') && event.target.value.trim()) delete errors.basic;
+      if (event.target.matches('[data-settings-proxy-draft]')) delete errors.advanced;
+    }
+    window.requestAnimationFrame(updateSettingsCState);
+  });
+});
+
+window.addEventListener('beforeunload', (event) => {
+  if (profileSettingsUi?.layout === 'single' && isWorkSettingsDirty()) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
